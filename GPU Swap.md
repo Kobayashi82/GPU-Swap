@@ -117,7 +117,7 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 
 - Python (uv), servidor HTTP asíncrono, sin base de datos (estado en memoria + ajustes en JSON).
 - Arranca con Windows sin ventana (lanzadores `.vbs`, como el resto de programas de `E:\ProjectAI`).
-- Puerto por decidir (ocupados: 8080, 8082, 8088, 8090, 8091, 8093, 8188, 8190, 8770, 2502, 3000, 7090).
+- Puerto **8095** (ocupados: 8080, 8082, 8088, 8090, 8091, 8093, 8096, 8188, 8190, 8770, 2502, 3000, 7090).
 
 ## Fases
 
