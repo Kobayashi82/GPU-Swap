@@ -21,11 +21,11 @@ el agente de tráfico que lo evita: hace con toda la GPU lo que Llama-Swap hace 
 
 - **Turnos.** Cada programa pide turno diciendo qué necesita (un LLM, un modelo de música, ComfyUI…), espera a que se
   lo den, trabaja y lo suelta.
-- **Prioridades.** Lo interactivo (alguien esperando una respuesta) pasa delante de lo que se hace en segundo plano.
+- **Prioridades.** Lo que alguien está esperando pasa delante; lo de segundo plano se puede cortar y repetir luego.
 - **Turnos compartidos.** Si lo que necesitan dos programas cabe a la vez, pasan los dos.
 - **Carga y descarga.** Descarga de la VRAM lo que sobra antes de dar paso al siguiente.
 - **Caducidad.** Si un programa se cuelga con el turno, se lo quita.
-- **El PC en uso.** Con un juego a pantalla completa o la GPU ocupada por otro programa, no da turnos.
+- **Juegos y pausa.** Con un juego a pantalla completa, o con el interruptor de pausa, descarga todo y no da turnos.
 - **Aviso.** Para quien lo pida, una ventanita con cuenta atrás antes de usar la GPU, con Cancelar y Posponer.
 
 ## Tecnología
