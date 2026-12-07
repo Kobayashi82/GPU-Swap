@@ -4,9 +4,12 @@
 
 ## Idea
 
-Varios programas del PC usan la misma GPU (RTX 4070 Super, 12 GB): Echo (Bonsai + Libra + Parakeet), Radio Slop
+Varios programas del PC usan la misma GPU (RTX 4070 Super, 12 GB): Echo (Bonsai + Libra), Radio Slop
 (Bonsai + ACE-Step + Libra), Anyone (Bonsai y, a veces, ComfyUI), ComfyUI a mano y los juegos. Hoy cada uno intenta
 adivinar si la GPU está libre, y si dos coinciden la VRAM se desborda y el PC va a trompicones.
+
+**Clientes de GPU Swap: solo Echo, Radio Slop y Anyone.** Los juegos y ComfyUI usado a mano no pasan por GPU Swap (no se
+modifican): GPU Swap los detecta y les hace sitio (ver «Eventos de fuera»).
 
 GPU Swap es un **agente de tráfico**: los programas le piden turno, él decide quién pasa, carga y descarga lo que haga
 falta de la VRAM, y cierra el paso cuando el PC está ocupado con un juego. Es lo que Llama-Swap hace para los LLM, pero
@@ -28,8 +31,9 @@ para todo lo que usa la GPU.
 - **Carga y descarga.** Descargar modelos deja de ser cosa de cada programa: lo hace GPU Swap según quién tenga el turno.
 - **Caducidad.** El turno se renueva mientras se trabaja. Si un programa se cuelga y deja de renovarlo, GPU Swap se lo
   quita y libera lo suyo.
-- **El PC en uso.** Con un juego o algo a pantalla completa, o con la GPU ocupada por un programa que no es de los
-  suyos, **no da turnos a nadie** (Echo incluido: Bonsai ocupa demasiada VRAM para jugar a la vez).
+- **El PC en uso.** Con un juego, ComfyUI usado a mano o la GPU ocupada por un programa que no es de los suyos,
+  **descarga todo lo de sus clientes y no da turnos a nadie** hasta que acabe (Echo incluido: Bonsai ocupa demasiada
+  VRAM para jugar a la vez).
 - **Aviso en pantalla.** Para los programas que lo pidan (Anyone), una ventanita con cuenta atrás de 10 s antes de usar
   la GPU, con Cancelar / Posponer. Solo si hay alguien delante del PC y no ha habido actividad reciente de ese programa.
 - **Si GPU Swap no está en marcha**, los programas siguen funcionando como si tuvieran el turno (no rompe nada).
@@ -41,20 +45,42 @@ Cada cosa que ocupa VRAM es un **recurso**, con su consumo medido y la forma de 
 | Recurso | Quién lo usa | Cargar / descargar |
 |---|---|---|
 | `bonsai` | Echo, Radio Slop, Anyone | Llama-Swap: entrada compartida `llama-bonsai2.5-27b-ptq1-shared` (un slot por programa, contexto unificado). Se carga con la primera petición; `/unload` para descargar. `/upstream/<modelo>/slots` dice si está trabajando. |
-| `comfyui` | Anyone (imágenes), el usuario a mano | ComfyUI en :8188: `POST /free` para soltar modelos; `/queue` dice si hay trabajos (si el usuario está generando, cuenta como uso ajeno). |
-| `libra`, `parakeet` | Echo | Dentro del proceso de Echo: GPU Swap le pide que los suelte por su canal de avisos. |
+| `comfyui` | Anyone (imágenes) | ComfyUI en :8188: `POST /free` para soltar modelos al terminar. |
+| `libra` | Echo | Dentro del proceso de Echo: GPU Swap le pide que lo suelte por su canal de avisos. |
 | `acestep`, `libra` | Radio Slop | Dentro de Radio Slop: igual, por su canal de avisos. |
+
+Parakeet (Echo) va por CPU: no es un recurso. Si Echo cambia de TTS (por ejemplo a uno más ligero), se cambia aquí.
 
 Los recursos que viven dentro de un programa (Libra, ACE-Step…) los carga y descarga ese programa; GPU Swap solo le
 dice cuándo. Cada cliente mantiene abierto un canal (SSE) por el que recibe "suelta X" y "cancela".
 
-## Detección del PC en uso
+## Eventos de fuera: juegos y ComfyUI a mano
 
+No pasan por GPU Swap, así que no se les puede hacer esperar: se detectan y se les hace sitio.
+
+**Detección** (cada 1-2 s):
 - **Pantalla completa**: `SHQueryUserNotificationState` (`QUNS_RUNNING_D3D_FULL_SCREEN`, modo presentación…).
 - **Uso ajeno de la GPU**: `nvidia-smi` (uso y procesos con VRAM). Lo que no sea llama-server, ComfyUI ni un proceso de
-  un cliente registrado, con uso alto sostenido durante unos segundos, es ajeno (un juego en ventana, Ollama…).
-- **ComfyUI a mano**: trabajos en su cola que no ha pedido ningún cliente.
-- **Hay alguien delante**: tiempo desde la última entrada (`GetLastInputInfo`). Decide si se enseña el aviso.
+  un cliente, con uso alto sostenido unos segundos, es ajeno (un juego en ventana, Ollama…).
+- **ComfyUI a mano**: trabajos en su cola (`/queue`) que no ha pedido ningún cliente.
+
+**Reacción**:
+1. Cancela las piezas de fondo en curso (las interactivas también: con un juego no hay sitio para nadie).
+2. Descarga todo lo de sus clientes: Bonsai (`/unload` de Llama-Swap), y pide a Echo y Radio Slop que suelten Libra y
+   ACE-Step.
+3. No da turnos hasta que el evento termine (con un margen de unos segundos, para no cargar y descargar si se juega a
+   ratos).
+
+Durante el segundo o dos que tarda en reaccionar, el juego o ComfyUI pueden quedarse sin VRAM: el controlador de NVIDIA
+usa entonces la memoria del sistema (va lento un momento, no falla). Con un juego no se nota porque tarda más en cargar.
+
+**Opcional, más adelante**: una extensión de ComfyUI (un nodo personalizado, como `ComfyUI-DefaultWorkflow`; no toca
+ComfyUI) que, al darle a generar, avise a GPU Swap y espere a que haya liberado la VRAM. Así ComfyUI no empezaría nunca
+sin sitio.
+
+## Hay alguien delante
+
+Tiempo desde la última entrada (`GetLastInputInfo`). Decide si se enseña el aviso de 10 s.
 
 ## API (HTTP local, solo 127.0.0.1)
 
@@ -90,7 +116,7 @@ reciente. Ajustes: presupuesto de VRAM, umbrales de detección, clientes y sus r
 ### Fase 0 — Medición
 1. Estructura del repo, uv, tests.
 2. Entrada compartida de Bonsai en Llama-Swap (3 slots, `--kv-unified`); elegir contexto total.
-3. Medir VRAM y tiempos de carga/descarga de cada recurso: Bonsai (con cada contexto), Libra, Parakeet, ACE-Step,
+3. Medir VRAM y tiempos de carga/descarga de cada recurso: Bonsai (con cada contexto), Libra, ACE-Step,
    FLUX.2 Klein. Medir lo que gasta Windows de base.
 4. Tabla de compatibilidades: qué cabe a la vez en 12 GB.
 
@@ -102,14 +128,15 @@ reciente. Ajustes: presupuesto de VRAM, umbrales de detección, clientes y sus r
 
 ### Fase 2 — Recursos
 1. Llama-Swap: qué hay cargado, slots ocupados, descargar.
-2. ComfyUI: cola, `/free`.
+2. ComfyUI para las imágenes de Anyone: `/free` al terminar.
 3. Recursos dentro de los clientes: canal SSE de avisos ("suelta X").
 4. Presupuesto de VRAM, turnos compartidos y desalojo (lo que lleva más tiempo sin usarse primero).
 
-### Fase 3 — PC en uso
-1. Pantalla completa, uso ajeno de la GPU, ComfyUI a mano.
-2. Bloqueo: sin turnos nuevos; aviso a quien tenga el turno.
+### Fase 3 — Eventos de fuera
+1. Detección: pantalla completa, uso ajeno de la GPU, ComfyUI a mano (cada 1-2 s).
+2. Reacción: cancelar piezas en curso, descargar todo lo de los clientes, bloquear hasta que acabe (con margen).
 3. Presencia del usuario (para el aviso).
+4. Opcional: extensión de ComfyUI que espera a que GPU Swap libere la VRAM antes de generar.
 
 ### Fase 4 — Aviso en pantalla
 1. Ventanita sin foco, siempre encima, semitransparente, cuenta atrás de 10 s, Cancelar / Posponer.
@@ -129,9 +156,10 @@ reciente. Ajustes: presupuesto de VRAM, umbrales de detección, clientes y sus r
 - Echo no usa la GPU durante un juego.
 - GPU Swap no pasa las peticiones de los programas: solo da turnos y carga/descarga. Cada programa sigue hablando con
   Llama-Swap, ComfyUI, etc. directamente.
+- Clientes: solo Echo, Radio Slop y Anyone. Juegos y ComfyUI a mano no se modifican: se detectan y se les hace sitio
+  descargando todo (Bonsai, Libra, ACE-Step). Bloquean a todos, no solo lo de fondo.
+- Libra se suelta con un juego o ComfyUI a mano. Parakeet va por CPU: no cuenta.
 
 ## Decisiones pendientes
 
-- Echo tiene Libra y Parakeet cargados todo el rato: ¿se le pide que los suelte al empezar un juego?
 - ¿Una pieza interactiva puede cancelar una de fondo a medias, o siempre espera a que termine?
-- ¿El uso a mano de ComfyUI bloquea todo o solo lo de fondo?
