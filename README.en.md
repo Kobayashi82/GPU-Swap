@@ -1,0 +1,40 @@
+<div align="center">
+
+# 🚦 GPU Swap
+
+**GPU turns for the AI programs on your PC.**
+
+Programs ask for a turn, GPU Swap decides who goes and loads or unloads models from VRAM.<br>
+If you're gaming, nobody goes.
+
+In development
+
+[Español](README.md) · **English**
+
+</div>
+
+When several AI programs share a single graphics card (a voice assistant, an AI-generated radio, a narrative game,
+ComfyUI…), sooner or later two of them overlap, VRAM overflows and the PC starts stuttering. GPU Swap is the traffic
+officer that prevents it: it does for the whole GPU what Llama-Swap does for LLMs.
+
+## What it does
+
+- **Turns.** Each program asks for a turn saying what it needs (an LLM, a music model, ComfyUI…), waits until it gets
+  it, does its work and lets go.
+- **Priorities.** Interactive work (someone waiting for an answer) goes ahead of background work.
+- **Shared turns.** If what two programs need fits at the same time, both go.
+- **Loading and unloading.** Unloads whatever is in the way from VRAM before letting the next one in.
+- **Expiry.** If a program hangs while holding a turn, the turn is taken back.
+- **PC in use.** With a full-screen game or the GPU busy with another program, no turns are given.
+- **Notice.** For programs that ask for it, a small window with a countdown before using the GPU, with Cancel and
+  Postpone.
+
+## Technology
+
+- **Python**, local HTTP service with a turn API and a status page.
+- **Llama-Swap** for LLMs and **ComfyUI** for images.
+- **nvidia-smi** and Windows APIs to detect games and GPU use.
+
+## Status
+
+In development. The full design (in Spanish) is in [GPU Swap.md](GPU%20Swap.md).
