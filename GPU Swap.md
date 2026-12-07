@@ -66,11 +66,55 @@ Cada cosa que ocupa VRAM es un **recurso**, con su consumo medido y la forma de 
 | `comfyui` | Anyone (imágenes) | ComfyUI en :8188: `POST /free` para soltar modelos al terminar. |
 | `libra` | Echo | Dentro del proceso de Echo: GPU Swap le pide que lo suelte por su canal de avisos. |
 | `acestep`, `libra` | Radio Slop | Dentro de Radio Slop: igual, por su canal de avisos. |
+| `letras` | Radio Slop | Letra sincronizada de canciones reales (separador de voz + Whisper large-v3-turbo + MMS_FA), en su propio proceso. Sin medir todavía. |
 
 Parakeet (Echo) va por CPU: no es un recurso. Si algún cliente cambia de TTS a uno por CPU, se quita de aquí.
 
 Los recursos que viven dentro de un programa (Libra, ACE-Step…) los carga y descarga ese programa; GPU Swap solo le
 dice cuándo. Cada cliente mantiene abierto un canal (SSE) por el que recibe "suelta X" y "cancela".
+
+## Mediciones (fase 0, 8-12-2026)
+
+RTX 4070 Super: 12 282 MiB. Windows con VS Code y Chrome abiertos: unos 480 MiB. Scripts en `medicion/`.
+
+| Recurso | VRAM cargado | Pico trabajando | Carga | Descarga | Trabajo |
+|---|---|---|---|---|---|
+| Bonsai, 3 slots, 16k | 8,5 GB | 8,6 GB | 3 s | 0,5 s | 80-88 tokens/s con una petición |
+| Bonsai, 3 slots, 24k | 8,9 GB | 8,9 GB | 3 s | 0,5 s | |
+| **Bonsai, 3 slots, 32k** (elegido) | 9,2 GB | 9,3 GB | 3 s | 0,5 s | 3 peticiones a la vez: ~47 tokens/s cada una |
+| Bonsai, 3 slots, 48k | 9,8 GB | 9,9 GB | 3 s | 0,5 s | |
+| Bonsai, 3 slots, 64k | 10,4 GB | 10,5 GB | 3 s | 0,5 s | |
+| Libra (proceso de Radio Slop) | 1,3 GB | 2,0 GB | 2 s (5 s con el arranque de Python) | al salir | 2,5 s por un diálogo de dos frases |
+| ACE-Step (DiT + LM 1,7B con vLLM) | 9,4 GB | 10,7 GB | 41 s | al salir | 9 s por canción de 30 s |
+| ComfyUI vacío | 0,2 GB | | 11 s en arrancar | | |
+| FLUX.2 Klein 9B fp8 + Qwen3 8B (ComfyUI, 1024², 4 pasos) | 10,0 GB | 10,8 GB | +7 s en la primera imagen | `/free`: 0,2 s | 3 s por imagen en caliente, 10 s en frío |
+
+Bonsai gasta unos 8,1 GB fijos más ~40 MiB por cada 1k de contexto (caché q8_0). La carga es de 3 s con el archivo
+en la caché de Windows; desde disco frío será algo más.
+
+**Contexto de la entrada compartida: 32 768** en total para los 3 slots (`--kv-unified`: cada programa usa lo que
+necesita del total). Con Libra a la vez (el caso de Echo) el pico es 11,7 GB y quedan 580 MiB libres; Libra no va
+más lento. Si se viera que se desborda (Chrome con muchas pestañas, etc.), se baja a 24 576 (quedan 925 MiB).
+
+### Qué cabe a la vez en 12 GB
+
+| | Bonsai 32k | Libra | ACE-Step | Klein 9B |
+|---|---|---|---|---|
+| **Bonsai 32k** | — | ✅ justo (11,7 GB) | ❌ | ❌ |
+| **Libra** | ✅ justo | ✅ (dos Libra, 4 GB) | ❌ (12,7 GB) | ❌ |
+| **ACE-Step** | ❌ | ❌ | — | ❌ |
+| **Klein 9B** | ❌ | ❌ | ❌ | — |
+
+En la práctica hay tres grupos que se excluyen: **Bonsai (+ Libra)**, **ACE-Step** y **ComfyUI**. Consecuencias:
+
+- Echo (Bonsai + Libra) y Anyone (Bonsai) caben juntos y con Radio Slop escribiendo o locutando.
+- Cuando Radio Slop está con ACE-Step, cualquier petición de Bonsai obliga a cortarlo. Volver a cargar ACE-Step cuesta
+  41 s, así que para lo de fondo (Anyone despertando) conviene esperar al final de la canción (~10 s) en vez de
+  cortar; para Echo y Anyone en conversación se corta.
+- Las imágenes de Anyone van siempre en un turno aparte, sin Bonsai: se descarga Bonsai (0,5 s), se hace la
+  imagen, `/free` (0,2 s), y Bonsai vuelve a cargarse con la siguiente petición (3 s).
+- Si algún día ACE-Step ocupa menos (el LM con otro motor que no sea vLLM, que reserva memoria de más), podría caber
+  con Libra.
 
 ## Detección
 
@@ -122,11 +166,11 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 ## Fases
 
 ### Fase 0 — Medición
-1. Estructura del repo, uv, tests.
-2. Entrada compartida de Bonsai en Llama-Swap (3 slots, `--kv-unified`); elegir contexto total.
-3. Medir VRAM y tiempos de carga/descarga de cada recurso: Bonsai (con cada contexto), Libra, ACE-Step,
-   FLUX.2 Klein. Medir lo que gasta Windows de base.
-4. Tabla de compatibilidades: qué cabe a la vez en 12 GB.
+1. ✅ Estructura del repo, uv, tests.
+2. ✅ Entrada compartida de Bonsai en Llama-Swap (3 slots, `--kv-unified`, 32k en total).
+3. ✅ Medir VRAM y tiempos de carga/descarga de cada recurso: Bonsai (con cada contexto), Libra, ACE-Step,
+   FLUX.2 Klein. Medir lo que gasta Windows de base. Falta `letras` de Radio Slop (se mide en la fase 2).
+4. ✅ Tabla de compatibilidades: qué cabe a la vez en 12 GB.
 
 ### Fase 1 — Núcleo de turnos
 1. Servicio con la API de turnos: pedir (long-poll), renovar, soltar, caducidad.
