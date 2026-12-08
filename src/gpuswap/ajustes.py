@@ -28,7 +28,7 @@ class Ajustes:
         "libra": Recurso("libra", 2000),  # cada programa tiene el suyo
         "acestep": Recurso("acestep", 10800),  # turbo + vLLM
         "comfyui": Recurso("comfyui", 10900, compartido=True),  # FLUX.2 Klein 9B
-        "letras": Recurso("letras", 3000),  # Radio Slop: separador + Whisper; sin medir
+        "letras": Recurso("letras", 6600),  # Radio Slop: separador + Whisper + MMS_FA (pico 6,5 GB)
     })
     ttl_s: float = 30.0  # un turno activo que no se renueva en este tiempo caduca
     ttl_espera_s: float = 30.0  # un turno en cola que nadie espera en este tiempo se quita

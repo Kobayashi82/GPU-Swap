@@ -66,7 +66,7 @@ Cada cosa que ocupa VRAM es un **recurso**, con su consumo medido y la forma de 
 | `comfyui` | Anyone (imágenes) | ComfyUI en :8188: `POST /free` para soltar modelos al terminar. |
 | `libra` | Echo | Dentro del proceso de Echo: GPU Swap le pide que lo suelte por su canal de avisos. |
 | `acestep`, `libra` | Radio Slop | Dentro de Radio Slop: igual, por su canal de avisos. |
-| `letras` | Radio Slop | Letra sincronizada de canciones reales (separador de voz + Whisper large-v3-turbo + MMS_FA), en su propio proceso. Sin medir todavía. |
+| `letras` | Radio Slop | Letra sincronizada de canciones reales (separador de voz + Whisper large-v3-turbo + MMS_FA), en su propio proceso. |
 
 Parakeet (Echo) va por CPU: no es un recurso. Si algún cliente cambia de TTS a uno por CPU, se quita de aquí.
 
@@ -86,6 +86,7 @@ RTX 4070 Super: 12 282 MiB. Windows con VS Code y Chrome abiertos: unos 480 MiB.
 | Bonsai, 3 slots, 64k | 10,4 GB | 10,5 GB | 3 s | 0,5 s | |
 | Libra (proceso de Radio Slop) | 1,3 GB | 2,0 GB | 2 s (5 s con el arranque de Python) | al salir | 2,5 s por un diálogo de dos frases |
 | ACE-Step (DiT + LM 1,7B con vLLM) | 9,4 GB | 10,7 GB | 41 s | al salir | 9 s por canción de 30 s |
+| Letras de Radio Slop (BS-RoFormer + Whisper + MMS_FA) | | 6,5 GB | | al salir | 54 s por canción de 4 min, con la carga |
 | ComfyUI vacío | 0,2 GB | | 11 s en arrancar | | |
 | FLUX.2 Klein 9B fp8 + Qwen3 8B (ComfyUI, 1024², 4 pasos) | 10,0 GB | 10,8 GB | +7 s en la primera imagen | `/free`: 0,2 s | 3 s por imagen en caliente, 10 s en frío |
 
@@ -205,7 +206,7 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 1. ✅ Estructura del repo, uv, tests.
 2. ✅ Entrada compartida de Bonsai en Llama-Swap (3 slots, `--kv-unified`, 24k en total).
 3. ✅ Medir VRAM y tiempos de carga/descarga de cada recurso: Bonsai (con cada contexto), Libra, ACE-Step,
-   FLUX.2 Klein. Medir lo que gasta Windows de base. Falta `letras` de Radio Slop (se mide en la fase 2).
+   FLUX.2 Klein. Medir lo que gasta Windows de base. `letras` de Radio Slop, medido en la fase 2.
 4. ✅ Tabla de compatibilidades: qué cabe a la vez en 12 GB.
 
 ### Fase 1 — Núcleo de turnos
@@ -219,7 +220,7 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 2. ✅ ComfyUI para las imágenes de Anyone: si tiene modelos en la GPU (`/system_stats`) y `/free`.
 3. ✅ Recursos dentro de los clientes: `POST /cargado` y canal SSE de avisos ("suelta X").
 4. ✅ Presupuesto de VRAM, turnos compartidos y desalojo (lo que lleva más tiempo sin usarse, primero).
-5. Pendiente: medir `letras` de Radio Slop (ahora cuenta 3 GB a ojo).
+5. ✅ Medido `letras` de Radio Slop: pico de 6,5 GB (no cabe con Bonsai; sí con Libra).
 
 ### Fase 3 — Juegos y pausa
 1. Detección de pantalla completa; corte, descarga y bloqueo hasta que acabe (con margen).
