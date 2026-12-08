@@ -38,7 +38,7 @@ def servidor(**kw):
     aj = Ajustes(puerto=puerto, **kw)
     listo = threading.Event()
     lazo = asyncio.new_event_loop()
-    runner = web.AppRunner(crear_app(aj))
+    runner = web.AppRunner(crear_app(aj, sondear=False))
 
     def servir():
         asyncio.set_event_loop(lazo)

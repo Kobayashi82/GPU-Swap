@@ -83,10 +83,13 @@ def _llamar(url: str, metodo: str, ruta: str, datos: dict | None = None, timeout
 
 
 def pedir(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos: float = 60, *,
-          url: str = URL, espera_max: float | None = None, aviso: bool = False) -> Turno:
-    """Pide turno y espera a tenerlo. Hay que soltarlo con soltar(t) (o usar `with turno(...)`)."""
+          url: str = URL, espera_max: float | None = None, aviso: bool = False,
+          parar: threading.Event | None = None) -> Turno:
+    """Pide turno y espera a tenerlo. Hay que soltarlo con soltar(t) (o usar `with turno(...)`).
+    parar: si se activa mientras espera, deja la cola y lanza Denegado("parado")."""
+    tramo = 5.0 if parar is not None else 20.0
     limite = None if espera_max is None else time.monotonic() + espera_max
-    espera = 20.0 if limite is None else max(0.0, min(20.0, espera_max))
+    espera = tramo if limite is None else max(0.0, min(tramo, espera_max))
     try:
         d = _llamar(url, "POST", "/turno", {"cliente": cliente, "necesita": list(necesita), "prioridad": prioridad,
                                             "segundos_estimados": segundos, "aviso": aviso, "espera": espera},
@@ -99,10 +102,13 @@ def pedir(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos:
     except OSError:
         return Turno(None, url)  # sin GPU Swap: adelante
     while d.get("estado") == "esperando":
+        if parar is not None and parar.is_set():
+            soltar(Turno(d, url))
+            raise Denegado("parado")
         if limite is not None and time.monotonic() >= limite:
             soltar(Turno(d, url))
             raise Denegado("espera")
-        espera = 20.0 if limite is None else max(0.0, min(20.0, limite - time.monotonic()))
+        espera = tramo if limite is None else max(0.0, min(tramo, limite - time.monotonic()))
         try:
             d = _llamar(url, "POST", f"/turno/{d['id']}/esperar", {"espera": espera}, timeout=espera + 10)
         except urllib.error.HTTPError as e:
@@ -130,9 +136,94 @@ def soltar(t: Turno):
 
 @contextmanager
 def turno(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos: float = 60, *,
-          url: str = URL, espera_max: float | None = None, aviso: bool = False):
-    t = pedir(cliente, necesita, prioridad, segundos, url=url, espera_max=espera_max, aviso=aviso)
+          url: str = URL, espera_max: float | None = None, aviso: bool = False,
+          parar: threading.Event | None = None):
+    t = pedir(cliente, necesita, prioridad, segundos, url=url, espera_max=espera_max, aviso=aviso, parar=parar)
     try:
         yield t
     finally:
         soltar(t)
+
+
+def liberar(recursos: list[str] | None = None, *, url: str = URL) -> list[str] | None:
+    """Pide a GPU Swap que descargue esos recursos (o todos) si ningún turno los usa. None si no está en marcha."""
+    try:
+        return _llamar(url, "POST", "/liberar", {"recursos": recursos}, timeout=15).get("descargados", [])
+    except OSError:
+        return None
+
+
+def en_marcha(url: str = URL) -> bool:
+    try:
+        _llamar(url, "GET", "/estado", timeout=2)
+        return True
+    except OSError:
+        return False
+
+
+class Avisos:
+    """Canal de avisos de un programa que carga recursos por su cuenta (el Libra de Echo…).
+
+        avisos = Avisos("echo", {"libra": soltar_libra})   # soltar_libra() descarga y vuelve
+        avisos.cargado("libra")                             # al cargarlo
+        avisos.cargado("libra", False)                      # al soltarlo por su cuenta
+
+    GPU Swap manda "suelta libra" cuando necesita sitio; la función se llama en el hilo del canal. Si GPU Swap no
+    está en marcha, no pasa nada: se reintenta conectar cada pocos segundos.
+    """
+
+    def __init__(self, cliente: str, al_soltar: dict, url: str = URL):
+        self.cliente, self.al_soltar, self.url = cliente, dict(al_soltar), url
+        self.cargados: set[str] = set()
+        self._fin = threading.Event()
+        self._bloqueo = threading.Lock()
+        self._conectado = False
+        threading.Thread(target=self._bucle, daemon=True, name=f"gpuswap-avisos-{cliente}").start()
+
+    def cargado(self, recurso: str, si: bool = True):
+        with self._bloqueo:
+            (self.cargados.add if si else self.cargados.discard)(recurso)
+        if self._conectado:
+            threading.Thread(target=self._decir, args=(recurso, si), daemon=True).start()
+
+    def cerrar(self):
+        self._fin.set()
+
+    def _decir(self, recurso: str, si: bool):
+        try:
+            _llamar(self.url, "POST", "/cargado", {"cliente": self.cliente, "recurso": recurso, "cargado": si},
+                    timeout=5)
+        except OSError:
+            pass
+
+    def _bucle(self):
+        from urllib.parse import quote
+        while not self._fin.is_set():
+            try:
+                with urllib.request.urlopen(f"{self.url}/avisos?cliente={quote(self.cliente)}", timeout=40) as r:
+                    self._conectado = True
+                    with self._bloqueo:
+                        ya = list(self.cargados)
+                    for recurso in ya:  # GPU Swap pudo reiniciarse: que sepa lo que tenemos
+                        self._decir(recurso, True)
+                    for linea in r:
+                        if self._fin.is_set():
+                            return
+                        if linea.startswith(b"data: "):
+                            self._aviso(json.loads(linea[6:]))
+            except (OSError, ValueError):
+                pass
+            self._conectado = False
+            self._fin.wait(3)
+
+    def _aviso(self, msg: dict):
+        if msg.get("tipo") != "suelta":
+            return
+        recurso = msg.get("recurso")
+        fn = self.al_soltar.get(recurso)
+        if fn is None:
+            return
+        try:
+            fn()
+        finally:
+            self.cargado(recurso, False)

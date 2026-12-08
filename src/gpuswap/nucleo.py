@@ -84,6 +84,7 @@ class Arbitro:
         self._cambio = asyncio.Condition()
         self._tarea: asyncio.Task | None = None
         self.avisos: dict[str, list[asyncio.Queue]] = {}
+        self.al_cambiar = lambda: None  # el gestor de VRAM se engancha aquí
 
     # ---------- ciclo ----------
 
@@ -321,6 +322,7 @@ class Arbitro:
         if motivo:
             e["motivo"] = motivo
         self.historial.append(e)
+        self.al_cambiar()
 
     async def _avisar_cambio(self):
         async with self._cambio:

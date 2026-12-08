@@ -10,10 +10,14 @@ GET    /turno/{id}
 GET    /estado
 POST   /pausa                 {minutos: null|N}
 DELETE /pausa
+GET    /avisos?cliente=X      SSE: {"tipo": "suelta", "recurso"} | {"tipo": "cancela", "turno"}
+POST   /cargado               {cliente, recurso, cargado}: lo que el programa tiene cargado por su cuenta (Libra…)
+POST   /liberar               {recursos: [..] | null}: descarga lo que no use ningún turno activo
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 from aiohttp import web
@@ -21,8 +25,11 @@ from aiohttp import web
 from gpuswap import __version__
 from gpuswap.ajustes import Ajustes
 from gpuswap.nucleo import FINALES, Arbitro, Denegado, ErrorPeticion
+from gpuswap.recursos import Gestor, evento_sse
 
 CLAVE = web.AppKey("arbitro", Arbitro)
+GESTOR = web.AppKey("gestor", Gestor)
+CANALES = web.AppKey("canales", set)
 
 
 def _json(datos, status=200):
@@ -106,7 +113,55 @@ async def soltar(request):
 
 
 async def estado(request):
-    return _json({"version": __version__, **request.app[CLAVE].estado()})
+    return _json({"version": __version__, **request.app[CLAVE].estado(), **request.app[GESTOR].estado()})
+
+
+async def avisos(request):
+    arb, gestor = request.app[CLAVE], request.app[GESTOR]
+    cliente = request.query.get("cliente", "")
+    if not cliente:
+        return _json({"error": "falta ?cliente="}, 400)
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
+    await resp.prepare(request)
+    cola: asyncio.Queue = asyncio.Queue()
+    arb.avisos.setdefault(cliente, []).append(cola)
+    tarea = asyncio.current_task()
+    request.app[CANALES].add(tarea)
+    try:
+        await resp.write(b": conectado\n\n")
+        while True:
+            try:
+                msg = await asyncio.wait_for(cola.get(), 15)
+            except TimeoutError:
+                await resp.write(b": ping\n\n")
+                continue
+            await resp.write(evento_sse(msg))
+    except (ConnectionResetError, ConnectionError, asyncio.CancelledError):
+        pass
+    finally:
+        request.app[CANALES].discard(tarea)
+        colas = arb.avisos.get(cliente, [])
+        if cola in colas:
+            colas.remove(cola)
+        if not colas:
+            arb.avisos.pop(cliente, None)
+            gestor.desconectado(cliente)
+    return resp
+
+
+async def cargado(request):
+    d = await _cuerpo(request)
+    try:
+        request.app[GESTOR].reportar(str(d["cliente"]), str(d["recurso"]), bool(d["cargado"]))
+    except (KeyError, ValueError) as e:
+        return _json({"error": str(e)}, 400)
+    return web.Response(status=204)
+
+
+async def liberar(request):
+    d = await _cuerpo(request)
+    recursos = d.get("recursos")
+    return _json({"descargados": await request.app[GESTOR].liberar(recursos)})
 
 
 async def pausar(request):
@@ -127,13 +182,24 @@ async def reanudar(request):
     return _json(arb.estado())
 
 
-def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None) -> web.Application:
+def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None, sondear: bool = True,
+              llama_swap: str = "http://127.0.0.1:8082", comfyui: str = "http://127.0.0.1:8188") -> web.Application:
     app = web.Application()
     app[CLAVE] = arbitro or Arbitro(ajustes)
+    app[GESTOR] = Gestor(ajustes, app[CLAVE], llama_swap, comfyui, sondear)
+    app[CANALES] = set()
+
+    async def cerrar_canales(app):
+        for t in list(app[CANALES]):
+            t.cancel()
+
+    app.on_shutdown.append(cerrar_canales)
 
     async def ciclo(app):
         await app[CLAVE].arrancar()
+        await app[GESTOR].arrancar()
         yield
+        await app[GESTOR].parar()
         await app[CLAVE].parar()
 
     app.cleanup_ctx.append(ciclo)
@@ -146,5 +212,8 @@ def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None) -> web.Applicati
         web.get("/estado", estado),
         web.post("/pausa", pausar),
         web.delete("/pausa", reanudar),
+        web.get("/avisos", avisos),
+        web.post("/cargado", cargado),
+        web.post("/liberar", liberar),
     ])
     return app
