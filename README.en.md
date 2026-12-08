@@ -38,7 +38,7 @@ officer that prevents it: it does for the whole GPU what Llama-Swap does for LLM
 ## Usage
 
 - Starts with Windows (no window). By hand: `GPU Swap.vbs`; to close it, `GPU Swap - Close.vbs`.
-- Status and settings page: http://127.0.0.1:8095/
+- Status and settings page: http://127.0.0.1:8095/ (also from the local network and from the VPS at http://10.0.0.2:8095/)
 - Tray icon: click to pause or resume; menu with 30 min, 1 h and 2 h pauses.
 - `GPU Swap - Pausa.vbs` toggles the pause (for a hotkey or a K-Desktop command).
 - Programs use `src/gpuswap/cliente.py` (a single file, no dependencies):

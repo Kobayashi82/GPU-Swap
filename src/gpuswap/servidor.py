@@ -1,4 +1,4 @@
-"""API HTTP de GPU Swap (solo 127.0.0.1).
+"""API HTTP de GPU Swap (escucha en 0.0.0.0:8095: el PC, la red local y el VPS por WireGuard).
 
 POST   /turno                 {cliente, necesita, prioridad, segundos_estimados, aviso, espera}
                               → 200 {id, estado: "activo"|"esperando", ...} | 409 {denegado} | 400

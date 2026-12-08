@@ -37,7 +37,7 @@ el agente de tráfico que lo evita: hace con toda la GPU lo que Llama-Swap hace 
 ## Uso
 
 - Arranca con Windows (sin ventana). A mano: `GPU Swap.vbs`; para cerrarlo, `GPU Swap - Close.vbs`.
-- Página de estado y ajustes: http://127.0.0.1:8095/
+- Página de estado y ajustes: http://127.0.0.1:8095/ (también desde la red local y desde el VPS en http://10.0.0.2:8095/)
 - Icono en la bandeja: clic para pausar o reanudar; menú con pausas de 30 min, 1 h y 2 h.
 - `GPU Swap - Pausa.vbs` alterna la pausa (para un atajo de teclado o un comando de K-Desktop).
 - Los programas usan `src/gpuswap/cliente.py` (un solo archivo, sin dependencias):

@@ -156,7 +156,7 @@ En la práctica hay tres grupos que se excluyen: **Bonsai (+ Libra)**, **ACE-Ste
   `runApp`) en un atajo o un menú.
 - Por HTTP (`POST /pausa {minutos}`, `DELETE /pausa`).
 
-## API (HTTP local, solo 127.0.0.1:8095)
+## API (HTTP en 0.0.0.0:8095: el PC, la red local y el VPS por WireGuard en 10.0.0.2)
 
 ```
 POST   /turno              {cliente, necesita: ["bonsai"], prioridad: "inmediata"|"rapida"|"fondo",

@@ -19,7 +19,7 @@ class Recurso:
 
 @dataclass
 class Ajustes:
-    host: str = "127.0.0.1"
+    host: str = "0.0.0.0"  # también por la red local y WireGuard (10.0.0.2); detrás de CG-NAT, sin contraseña
     puerto: int = 8095
     # VRAM que se puede repartir: 12 282 MiB de la 4070 Super menos Windows (de día, dwm llega a ~1,1 GB), navegador...
     presupuesto_mib: int = 11000
