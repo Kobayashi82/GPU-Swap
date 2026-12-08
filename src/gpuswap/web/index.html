@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Swap</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚦</text></svg>">
+<style>
+  :root {
+    --fondo: #0f1115; --panel: #171a20; --borde: #262b33; --texto: #e6e8eb; --tenue: #8b929c;
+    --verde: #3fb950; --azul: #4493f8; --naranja: #f5a524; --rojo: #f85149; --morado: #a371f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--tenue); margin: 0 0 12px; font-weight: 600; }
+  .pastilla { padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 13px; background: var(--borde); }
+  .pastilla.libre { background: #1b3a24; color: var(--verde); }
+  .pastilla.ocupada { background: #172a45; color: var(--azul); }
+  .pastilla.pausa { background: #3d2c0b; color: var(--naranja); }
+  .pastilla.juego { background: #42181a; color: var(--rojo); }
+  .pastilla.caido { background: #42181a; color: var(--rojo); }
+  .derecha { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .rejilla { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 16px 18px; }
+  .ancho { grid-column: 1 / -1; }
+  button { background: #222731; color: var(--texto); border: 1px solid #323946; border-radius: 8px; padding: 6px 12px;
+           font: inherit; cursor: pointer; }
+  button:hover { background: #2b313d; }
+  button.principal { background: #3d2c0b; border-color: #6b4c12; color: var(--naranja); }
+  button.principal.reanudar { background: #1b3a24; border-color: #2c6a3c; color: var(--verde); }
+  button.pequeño { padding: 3px 9px; font-size: 12px; }
+  .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .barra { position: relative; height: 22px; border-radius: 6px; background: #20242c; overflow: hidden; margin: 6px 0 4px; }
+  .barra > span { position: absolute; top: 0; bottom: 0; }
+  .marca { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--naranja); }
+  .leyenda { display: flex; justify-content: space-between; color: var(--tenue); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--borde); vertical-align: top; }
+  th { color: var(--tenue); font-weight: 500; font-size: 12px; }
+  tr:last-child td { border-bottom: 0; }
+  .vacio { color: var(--tenue); font-style: italic; padding: 4px 0; }
+  .etiqueta { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 12px; background: #232832; margin-right: 4px; }
+  .p-inmediata { color: var(--rojo); } .p-rapida { color: var(--naranja); } .p-fondo { color: var(--tenue); }
+  .hist { max-height: 340px; overflow: auto; }
+  .hist td:first-child { color: var(--tenue); white-space: nowrap; width: 70px; font-variant-numeric: tabular-nums; }
+  .ev-cancela, .ev-cortado, .ev-descarga { color: var(--naranja); }
+  .ev-juego, .ev-denegado { color: var(--rojo); }
+  .ev-concede { color: var(--verde); }
+  .ev-pausa { color: var(--naranja); } .ev-reanuda, .ev-fin_juego { color: var(--verde); }
+  details summary { cursor: pointer; color: var(--tenue); font-weight: 600; text-transform: uppercase; font-size: 13px; letter-spacing: .8px; }
+  .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; margin-top: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--tenue); font-size: 12px; }
+  input, select, textarea { background: #0f1218; color: var(--texto); border: 1px solid #323946; border-radius: 7px; padding: 6px 8px; font: inherit; }
+  textarea { min-height: 84px; resize: vertical; font-size: 12px; }
+  label.casilla { flex-direction: row; align-items: center; gap: 8px; color: var(--texto); font-size: 14px; }
+  .nota { color: var(--tenue); font-size: 12px; margin-top: 6px; }
+  .ok { color: var(--verde); } .error { color: var(--rojo); }
+  @media (max-width: 760px) { .rejilla { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🚦 GPU Swap</h1>
+    <span id="estado" class="pastilla">…</span>
+    <div class="derecha">
+      <select id="idioma" aria-label="Idioma"><option value="es">Español</option><option value="en">English</option></select>
+    </div>
+  </header>
+
+  <div class="rejilla">
+    <section class="panel">
+      <h2 data-t="vram">VRAM</h2>
+      <div class="barra" id="barra"></div>
+      <div class="leyenda"><span id="vram-texto">…</span><span id="presupuesto"></span></div>
+      <table style="margin-top:12px"><thead><tr><th data-t="cargado">Cargado</th><th>MiB</th><th data-t="sin_usar">Sin usar</th></tr></thead>
+        <tbody id="cargados"></tbody></table>
+      <div class="botones" style="margin-top:12px"><button id="liberar" data-t="liberar">Descargar lo que no se usa</button></div>
+    </section>
+
+    <section class="panel">
+      <h2 data-t="interruptor">Interruptor</h2>
+      <p id="bloqueo-texto" style="margin:0 0 12px"></p>
+      <div class="botones">
+        <button id="alternar" class="principal">…</button>
+        <button data-min="30" data-t="p30">30 min</button>
+        <button data-min="60" data-t="p60">1 hora</button>
+        <button data-min="120" data-t="p120">2 horas</button>
+      </div>
+      <p class="nota" data-t="nota_pausa">La pausa corta lo que esté en marcha y descarga los modelos de los programas: deja la gráfica para ComfyUI, ACE-Step a mano o lo que quieras.</p>
+      <p class="nota" id="delante"></p>
+    </section>
+
+    <section class="panel ancho">
+      <h2 data-t="turnos">Turnos</h2>
+      <table><thead><tr><th data-t="programa">Programa</th><th data-t="necesita">Necesita</th><th data-t="prioridad">Prioridad</th><th data-t="estado">Estado</th><th data-t="tiempo">Tiempo</th></tr></thead>
+        <tbody id="turnos"></tbody></table>
+    </section>
+
+    <section class="panel ancho">
+      <h2 data-t="historial">Historial</h2>
+      <div class="hist"><table><tbody id="historial"></tbody></table></div>
+    </section>
+
+    <section class="panel ancho">
+      <details id="ajustes-panel">
+        <summary data-t="ajustes">Ajustes</summary>
+        <div class="campos" id="campos"></div>
+        <div class="botones" style="margin-top:14px"><button id="guardar" class="principal reanudar" data-t="guardar">Guardar</button><span id="guardado" class="nota"></span></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<script>
+const T = {
+  es: {
+    libre: "libre", ocupada: "en uso", pausa: "en pausa", juego: "juego", caido: "sin conexión",
+    vram: "VRAM", cargado: "Cargado", sin_usar: "Sin usar", liberar: "Descargar lo que no se usa", interruptor: "Interruptor",
+    pausar: "Pausar", reanudar: "Reanudar", p30: "30 min", p60: "1 hora", p120: "2 horas",
+    nota_pausa: "La pausa corta lo que esté en marcha y descarga los modelos de los programas: deja la gráfica para ComfyUI, ACE-Step a mano o lo que quieras.",
+    turnos: "Turnos", programa: "Programa", necesita: "Necesita", prioridad: "Prioridad", estado: "Estado", tiempo: "Tiempo",
+    historial: "Historial", ajustes: "Ajustes", guardar: "Guardar", guardado: "Guardado", nada: "Nadie usa la GPU",
+    nada_cargado: "Nada cargado", libre_t: "La GPU está libre: los programas piden turno cuando la necesitan.",
+    pausa_t: "En pausa: nadie usa la GPU hasta que la reanudes.", pausa_hasta: "En pausa hasta las {h}.",
+    juego_t: "Hay un juego delante ({q}): nadie usa la GPU hasta que acabe (y {s} s más).",
+    ocupada_t: "{q} la está usando.", usado: "usada {u} de {t} MiB", presupuesto: "reparte {p} MiB",
+    delante: "Delante: {q}{c} · sin tocar nada: {s}", completa: " (pantalla completa)",
+    inmediata: "inmediata", rapida: "rápida", fondo: "fondo",
+    e_activo: "trabajando", e_cancelando: "cortando…", e_esperando: "en cola ({p}º)", e_avisando: "avisando en pantalla",
+    lleva: "lleva {s}", espera: "pide {s}",
+    ev: { pide: "{c} pide {r}", concede: "{c} entra con {r}", terminado: "{c} suelta {r}", caducado: "{c}: caducado ({m})",
+          cancela: "{c}: se le corta ({m})", cortado: "{c}: cortado ({m})", denegado: "{c}: sin turno ({m})",
+          descarga: "descargado {r}{c2} ({m})", pausa: "pausa{m2}", reanuda: "reanudado", juego: "juego delante ({m})",
+          fin_juego: "se acabó el juego", aviso: "{c}: aviso en pantalla", aviso_fallido: "aviso fallido ({m})" },
+    f: { idioma: "Idioma", presupuesto_mib: "VRAM que se reparte (MiB)", juegos_auto: "Detectar juegos",
+         juegos_excluir: "No son juegos aunque vayan a pantalla completa (uno por línea)",
+         juegos_siempre: "Siempre son juegos, aunque vayan en ventana (uno por línea)",
+         juego_entrar_s: "Segundos con el juego delante para bloquear", juego_salir_s: "Segundos sin juego para desbloquear",
+         aviso_s: "Cuenta atrás del aviso (s)", aviso_presencia_s: "Hay alguien delante si ha tocado algo en (s)",
+         aviso_tras_min: "No avisar si el programa usó la GPU hace menos de (min)", aviso_posponer_min: "Posponer (min)",
+         recurso: "{r} (MiB)" },
+  },
+  en: {
+    libre: "free", ocupada: "in use", pausa: "paused", juego: "game", caido: "offline",
+    vram: "VRAM", cargado: "Loaded", sin_usar: "Idle for", liberar: "Unload what isn't used", interruptor: "Switch",
+    pausar: "Pause", reanudar: "Resume", p30: "30 min", p60: "1 hour", p120: "2 hours",
+    nota_pausa: "Pausing cuts whatever is running and unloads the programs' models: the GPU is yours for ComfyUI, ACE-Step by hand or anything else.",
+    turnos: "Turns", programa: "Program", necesita: "Needs", prioridad: "Priority", estado: "State", tiempo: "Time",
+    historial: "History", ajustes: "Settings", guardar: "Save", guardado: "Saved", nada: "Nobody is using the GPU",
+    nada_cargado: "Nothing loaded", libre_t: "The GPU is free: programs ask for a turn when they need it.",
+    pausa_t: "Paused: nobody uses the GPU until you resume.", pausa_hasta: "Paused until {h}.",
+    juego_t: "A game is in front ({q}): nobody uses the GPU until it ends (plus {s} s).",
+    ocupada_t: "{q} is using it.", usado: "{u} of {t} MiB used", presupuesto: "shares {p} MiB",
+    delante: "In front: {q}{c} · idle: {s}", completa: " (full screen)",
+    inmediata: "immediate", rapida: "quick", fondo: "background",
+    e_activo: "working", e_cancelando: "cutting…", e_esperando: "queued (#{p})", e_avisando: "showing a notice",
+    lleva: "for {s}", espera: "asks {s}",
+    ev: { pide: "{c} asks for {r}", concede: "{c} gets {r}", terminado: "{c} releases {r}", caducado: "{c}: expired ({m})",
+          cancela: "{c}: being cut ({m})", cortado: "{c}: cut ({m})", denegado: "{c}: no turn ({m})",
+          descarga: "unloaded {r}{c2} ({m})", pausa: "paused{m2}", reanuda: "resumed", juego: "game in front ({m})",
+          fin_juego: "the game ended", aviso: "{c}: on-screen notice", aviso_fallido: "notice failed ({m})" },
+    f: { idioma: "Language", presupuesto_mib: "VRAM to share (MiB)", juegos_auto: "Detect games",
+         juegos_excluir: "Not games even in full screen (one per line)", juegos_siempre: "Always games, even windowed (one per line)",
+         juego_entrar_s: "Seconds with the game in front to block", juego_salir_s: "Seconds without a game to unblock",
+         aviso_s: "Notice countdown (s)", aviso_presencia_s: "Someone is in front if they touched something in (s)",
+         aviso_tras_min: "Don't notify if the program used the GPU less than (min) ago", aviso_posponer_min: "Snooze (min)",
+         recurso: "{r} (MiB)" },
+  },
+};
+const NOMBRES = { anyone: "Anyone", echo: "Echo", "radio-slop": "Radio Slop", medicion: "medición" };
+const COLOR_RECURSO = { bonsai: "var(--azul)", libra: "var(--morado)", acestep: "var(--naranja)", comfyui: "var(--verde)", letras: "#d29922" };
+let idioma = localStorage.getItem("gpuswapIdioma") || null, ultimo = null, ajustes = null;
+
+const $ = (id) => document.getElementById(id);
+const t = (k) => (T[idioma] || T.es)[k] ?? k;
+const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const nombre = (c) => NOMBRES[c] || c || "";
+const dur = (s) => s == null ? "" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+const hora = (ts) => new Date(ts * 1000).toLocaleTimeString(idioma === "en" ? "en-GB" : "es-ES");
+
+async function api(metodo, ruta, cuerpo) {
+  const r = await fetch(ruta, { method: metodo, headers: cuerpo ? { "Content-Type": "application/json" } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  const texto = await r.text();
+  const d = texto ? JSON.parse(texto) : {};
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+}
+
+function textos() {
+  document.documentElement.lang = idioma;
+  $("idioma").value = idioma;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  if (ajustes) pintarAjustes();
+  if (ultimo) pintar(ultimo);
+}
+
+function clase(d) {
+  if (d.bloqueo === "juego") return "juego";
+  if (d.bloqueo === "pausa") return "pausa";
+  return d.activos.length ? "ocupada" : "libre";
+}
+
+function pintar(d) {
+  const c = clase(d), quien = [...new Set(d.activos.map((a) => nombre(a.cliente)))].join(", ");
+  $("estado").className = "pastilla " + c;
+  $("estado").textContent = t(c) + (c === "ocupada" ? ": " + quien : c === "juego" && d.juego_exe ? ": " + d.juego_exe : "");
+  document.title = `GPU Swap · ${t(c)}`;
+
+  // VRAM: lo cargado, por recurso, y la marca del presupuesto
+  const total = d.vram_total_mib || 12282, barra = $("barra");
+  let x = 0, partes = "";
+  const base = Math.max(0, (d.vram_mib || 0) - d.cargados.reduce((s, r) => s + r.mib, 0));
+  partes += `<span style="left:0;width:${Math.min(100, base / total * 100)}%;background:#3a3f47" title="Windows y otros"></span>`;
+  x = Math.min(100, base / total * 100);
+  for (const r of d.cargados) {
+    const w = Math.min(100 - x, r.mib / total * 100);
+    partes += `<span style="left:${x}%;width:${w}%;background:${COLOR_RECURSO[r.recurso] || "var(--tenue)"};opacity:.85" title="${esc(r.recurso)}"></span>`;
+    x += w;
+  }
+  partes += `<div class="marca" style="left:${Math.min(99.6, d.presupuesto_mib / total * 100)}%"></div>`;
+  barra.innerHTML = partes;
+  $("vram-texto").textContent = d.vram_mib != null ? fmt(t("usado"), { u: d.vram_mib, t: total }) : "";
+  $("presupuesto").textContent = fmt(t("presupuesto"), { p: d.presupuesto_mib });
+  $("cargados").innerHTML = d.cargados.length ? d.cargados.map((r) =>
+    `<tr><td><span class="etiqueta" style="color:${COLOR_RECURSO[r.recurso] || "inherit"}">${esc(r.recurso)}</span>${r.cliente ? esc(nombre(r.cliente)) : ""}${r.modelos ? `<div class="nota">${r.modelos.map(esc).join(", ")}</div>` : ""}</td><td>${r.mib}</td><td>${dur(r.sin_usar_s)}</td></tr>`).join("")
+    : `<tr><td colspan="3" class="vacio">${t("nada_cargado")}</td></tr>`;
+
+  // Interruptor
+  const pausa = d.bloqueo === "pausa";
+  $("alternar").textContent = pausa ? t("reanudar") : t("pausar");
+  $("alternar").classList.toggle("reanudar", pausa);
+  $("bloqueo-texto").textContent = d.bloqueo === "juego" ? fmt(t("juego_t"), { q: d.juego_exe || "?", s: ajustes?.juego_salir_s ?? 20 })
+    : pausa ? (d.pausa_hasta ? fmt(t("pausa_hasta"), { h: hora(d.pausa_hasta).slice(0, 5) }) : t("pausa_t"))
+    : d.activos.length ? fmt(t("ocupada_t"), { q: quien }) : t("libre_t");
+  $("delante").textContent = d.delante ? fmt(t("delante"), { q: d.delante.exe || "?", c: d.delante.pantalla_completa ? t("completa") : "", s: dur(d.inactivo_s) }) : "";
+
+  // Turnos
+  const filas = [...d.activos, ...(d.avisando || []), ...d.cola].map((x) => {
+    const est = x.estado === "esperando" ? fmt(t("e_esperando"), { p: x.posicion }) : t("e_" + x.estado);
+    const tiempo = x.lleva != null ? fmt(t("lleva"), { s: dur(x.lleva) }) : fmt(t("espera"), { s: dur(x.segundos) });
+    return `<tr><td>${esc(nombre(x.cliente))}</td><td>${x.necesita.map((r) => `<span class="etiqueta">${esc(r)}</span>`).join("")}</td><td class="p-${x.prioridad}">${t(x.prioridad)}</td><td>${esc(est)}${x.motivo ? `<div class="nota">${esc(x.motivo)}</div>` : ""}</td><td>${tiempo}</td></tr>`;
+  });
+  $("turnos").innerHTML = filas.join("") || `<tr><td colspan="5" class="vacio">${t("nada")}</td></tr>`;
+
+  // Historial (lo último arriba)
+  const ev = t("ev");
+  $("historial").innerHTML = [...d.historial].reverse().map((h) => {
+    const plantilla = ev[h.evento] || h.evento;
+    const txt = fmt(plantilla, { c: nombre(h.cliente), r: (h.necesita || []).join(" + ") || h.recurso || "", m: h.motivo ?? "",
+      c2: h.cliente ? ` (${nombre(h.cliente)})` : "", m2: h.minutos ? ` ${h.minutos} min` : "" });
+    return `<tr><td>${hora(h.t)}</td><td class="ev-${h.evento}">${esc(txt)}</td></tr>`;
+  }).join("");
+}
+
+async function refrescar() {
+  try {
+    const d = await api("GET", "/estado");
+    if (!idioma) { idioma = d.idioma || "es"; textos(); }
+    ultimo = d;
+    pintar(d);
+  } catch (e) {
+    $("estado").className = "pastilla caido";
+    $("estado").textContent = t("caido");
+  }
+}
+
+function pintarAjustes() {
+  const f = t("f"), a = ajustes, c = [];
+  c.push(`<label>${f.idioma}<select data-k="idioma"><option value="es">Español</option><option value="en">English</option></select></label>`);
+  c.push(`<label>${f.presupuesto_mib}<input type="number" data-k="presupuesto_mib" step="100"></label>`);
+  for (const [n, r] of Object.entries(a.recursos)) c.push(`<label>${fmt(f.recurso, { r: n })}<input type="number" data-r="${esc(n)}" step="100" value="${r.mib}"></label>`);
+  c.push(`<label class="casilla"><input type="checkbox" data-k="juegos_auto"> ${f.juegos_auto}</label>`);
+  for (const k of ["juego_entrar_s", "juego_salir_s", "aviso_s", "aviso_presencia_s", "aviso_tras_min", "aviso_posponer_min"])
+    c.push(`<label>${f[k]}<input type="number" data-k="${k}" step="1" min="0"></label>`);
+  c.push(`<label style="grid-column:1/-1">${f.juegos_excluir}<textarea data-k="juegos_excluir"></textarea></label>`);
+  c.push(`<label style="grid-column:1/-1">${f.juegos_siempre}<textarea data-k="juegos_siempre"></textarea></label>`);
+  $("campos").innerHTML = c.join("");
+  document.querySelectorAll("#campos [data-k]").forEach((el) => {
+    const v = a[el.dataset.k];
+    if (el.type === "checkbox") el.checked = v; else if (el.tagName === "TEXTAREA") el.value = v.join("\n"); else el.value = v;
+  });
+}
+
+async function guardar() {
+  const d = { recursos: {} };
+  document.querySelectorAll("#campos [data-k]").forEach((el) => {
+    const k = el.dataset.k;
+    d[k] = el.type === "checkbox" ? el.checked : el.tagName === "TEXTAREA" ? el.value.split("\n").map((x) => x.trim()).filter(Boolean)
+      : el.type === "number" ? Number(el.value) : el.value;
+  });
+  document.querySelectorAll("#campos [data-r]").forEach((el) => { d.recursos[el.dataset.r] = { mib: Number(el.value) }; });
+  try {
+    ajustes = await api("POST", "/ajustes", d);
+    $("guardado").className = "nota ok";
+    $("guardado").textContent = t("guardado");
+    if (ajustes.idioma !== idioma) { idioma = ajustes.idioma; localStorage.setItem("gpuswapIdioma", idioma); textos(); }
+  } catch (e) {
+    $("guardado").className = "nota error";
+    $("guardado").textContent = e.message;
+  }
+}
+
+$("idioma").addEventListener("change", (e) => { idioma = e.target.value; localStorage.setItem("gpuswapIdioma", idioma); textos(); });
+$("alternar").addEventListener("click", () => api(ultimo?.bloqueo === "pausa" ? "DELETE" : "POST", "/pausa", ultimo?.bloqueo === "pausa" ? null : {}).then(refrescar));
+document.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => api("POST", "/pausa", { minutos: Number(b.dataset.min) }).then(refrescar)));
+$("liberar").addEventListener("click", () => api("POST", "/liberar", {}).then(refrescar));
+$("guardar").addEventListener("click", guardar);
+
+(async () => {
+  try { ajustes = await api("GET", "/ajustes"); } catch {}
+  if (!idioma && ajustes) idioma = ajustes.idioma;
+  idioma = idioma || "es";
+  textos();
+  await refrescar();
+  setInterval(refrescar, 1000);
+})();
+</script>
+</body>
+</html>

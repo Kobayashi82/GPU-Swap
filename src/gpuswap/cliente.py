@@ -9,6 +9,8 @@
 
 - Si GPU Swap no está en marcha, el bloque se ejecuta igual (t.sin_gpuswap es True) y nunca se cancela.
 - Si la GPU está bloqueada (juego o pausa) y la prioridad no puede esperar, lanza Denegado("juego"|"pausa").
+- Con aviso=True, si hay alguien delante del PC sale una cuenta atrás en pantalla antes de dar el turno; si la
+  paran, Denegado("cancelado") o Denegado("pospuesto").
   Lo de fondo espera hasta que se pueda (o hasta `espera_max` segundos: entonces lanza Denegado("espera")).
 - Mientras dura el bloque, un hilo renueva el turno (escuchando: el aviso de corte llega al momento). Si GPU Swap
   lo corta, t.cancelado() pasa a True y hay unos segundos (3) para salir del bloque; al salir se suelta solo.
@@ -101,7 +103,7 @@ def pedir(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos:
         raise
     except OSError:
         return Turno(None, url)  # sin GPU Swap: adelante
-    while d.get("estado") == "esperando":
+    while d.get("estado") in ("esperando", "avisando"):
         if parar is not None and parar.is_set():
             soltar(Turno(d, url))
             raise Denegado("parado")

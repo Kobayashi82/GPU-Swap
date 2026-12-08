@@ -34,6 +34,24 @@ el agente de tráfico que lo evita: hace con toda la GPU lo que Llama-Swap hace 
 - **Llama-Swap** para los LLM y **ComfyUI** para las imágenes.
 - **nvidia-smi** y las API de Windows para detectar juegos y uso de la GPU.
 
+## Uso
+
+- Arranca con Windows (sin ventana). A mano: `GPU Swap.vbs`; para cerrarlo, `GPU Swap - Close.vbs`.
+- Página de estado y ajustes: http://127.0.0.1:8095/
+- Icono en la bandeja: clic para pausar o reanudar; menú con pausas de 30 min, 1 h y 2 h.
+- `GPU Swap - Pausa.vbs` alterna la pausa (para un atajo de teclado o un comando de K-Desktop).
+- Los programas usan `src/gpuswap/cliente.py` (un solo archivo, sin dependencias):
+
+```python
+from gpuswap_cliente import turno
+
+with turno("radio-slop", ["acestep"], prioridad="fondo", segundos=60) as t:
+    componer(cancelado=t.cancelado)
+```
+
+Si GPU Swap no está en marcha, los programas siguen funcionando como si tuvieran el turno.
+
 ## Estado
 
-En desarrollo. El diseño completo está en [GPU Swap.md](GPU%20Swap.md).
+Funciona con Echo y Radio Slop; Anyone lo usará en cuanto tenga su parte de GPU. El diseño completo está en
+[GPU Swap.md](GPU%20Swap.md).

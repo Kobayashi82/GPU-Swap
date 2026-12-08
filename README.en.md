@@ -35,6 +35,24 @@ officer that prevents it: it does for the whole GPU what Llama-Swap does for LLM
 - **Llama-Swap** for LLMs and **ComfyUI** for images.
 - **nvidia-smi** and Windows APIs to detect games and GPU use.
 
+## Usage
+
+- Starts with Windows (no window). By hand: `GPU Swap.vbs`; to close it, `GPU Swap - Close.vbs`.
+- Status and settings page: http://127.0.0.1:8095/
+- Tray icon: click to pause or resume; menu with 30 min, 1 h and 2 h pauses.
+- `GPU Swap - Pausa.vbs` toggles the pause (for a hotkey or a K-Desktop command).
+- Programs use `src/gpuswap/cliente.py` (a single file, no dependencies):
+
+```python
+from gpuswap_cliente import turno
+
+with turno("radio-slop", ["acestep"], prioridad="fondo", segundos=60) as t:
+    compose(cancelled=t.cancelado)
+```
+
+If GPU Swap isn't running, programs keep working as if they had the turn.
+
 ## Status
 
-In development. The full design (in Spanish) is in [GPU Swap.md](GPU%20Swap.md).
+Works with Echo and Radio Slop; Anyone will use it once it has its GPU part. The full design (in Spanish) is in
+[GPU Swap.md](GPU%20Swap.md).

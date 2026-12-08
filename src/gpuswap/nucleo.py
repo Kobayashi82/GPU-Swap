@@ -65,6 +65,7 @@ class Turno:
 @dataclass
 class Bloqueo:
     juego: bool = False
+    juego_exe: str = ""
     pausa: bool = False
     pausa_hasta: float | None = None  # reloj de pared (time.time), para enseñarlo
 
@@ -85,6 +86,8 @@ class Arbitro:
         self._tarea: asyncio.Task | None = None
         self.avisos: dict[str, list[asyncio.Queue]] = {}
         self.al_cambiar = lambda: None  # el gestor de VRAM se engancha aquí
+        self.avisador = None  # aviso.Avisador: la ventanita de cuenta atrás (fase 4)
+        self.ultimo_uso: dict[str, float] = {}  # cliente -> última vez que tuvo la GPU (reloj del árbitro)
 
     # ---------- ciclo ----------
 
@@ -142,8 +145,32 @@ class Arbitro:
                   segundos=float(segundos), creado=ahora, aviso=aviso, visto=ahora)
         self.turnos[t.id] = t
         self._apuntar("pide", t)
+        if aviso and self.avisador is not None and self.avisador.hace_falta(t, self):
+            t.estado = "avisando"
+            self._apuntar("aviso", t)
+            asyncio.get_running_loop().create_task(self._avisar(t))
+            return t
         self._repartir()
         return t
+
+    async def _avisar(self, t: Turno):
+        """Cuenta atrás en pantalla; si nadie la para, el turno pasa a la cola como cualquier otro."""
+        try:
+            r = await self.avisador.mostrar(t)
+        except Exception as e:  # sin ventana, se sigue: el aviso es una cortesía
+            r = "ok"
+            self.historial.append({"t": time.time(), "evento": "aviso_fallido", "turno": t.id, "motivo": repr(e)})
+        if t.estado != "avisando":
+            return  # lo soltaron mientras tanto
+        if r == "ok":
+            t.estado, t.visto = "esperando", self.reloj()
+            if self.bloqueo.motivo and t.prioridad != "fondo":
+                self._acabar(t, "denegado", self.bloqueo.motivo)
+            else:
+                self._repartir()
+        else:
+            self._acabar(t, "denegado", r)  # "cancelado" | "pospuesto"
+        await self._avisar_cambio()
 
     async def esperar(self, t: Turno, segundos: float) -> Turno:
         """Espera hasta que el turno cambia de estado o pasan `segundos`."""
@@ -173,7 +200,7 @@ class Arbitro:
     async def soltar(self, t: Turno):
         if t.estado in ACTIVOS:
             self._acabar(t, "terminado", "cortado a tiempo" if t.estado == "cancelando" else None)
-        elif t.estado == "esperando":
+        elif t.estado in ("esperando", "avisando"):
             self._acabar(t, "terminado", "dejó la cola")
         await self._avisar_cambio()
 
@@ -195,11 +222,11 @@ class Arbitro:
             self.historial.append({"t": time.time(), "evento": "reanuda"})
             self._repartir()
 
-    async def poner_juego(self, hay: bool):
+    async def poner_juego(self, hay: bool, exe: str = ""):
         if hay == self.bloqueo.juego:
             return
-        self.bloqueo.juego = hay
-        self.historial.append({"t": time.time(), "evento": "juego" if hay else "fin_juego"})
+        self.bloqueo.juego, self.bloqueo.juego_exe = hay, exe if hay else ""
+        self.historial.append({"t": time.time(), "evento": "juego" if hay else "fin_juego", "motivo": exe or None})
         if hay:
             self._bloquear()
         else:
@@ -219,10 +246,12 @@ class Arbitro:
         activos = [t for t in self.turnos.values() if t.estado in ACTIVOS]
         return {
             "bloqueo": self.bloqueo.motivo,
+            "juego_exe": self.bloqueo.juego_exe or None,
             "pausa_hasta": self.bloqueo.pausa_hasta,
             "presupuesto_mib": self.aj.presupuesto_mib,
             "en_uso_mib": self._mib(self._claves(activos)),
             "activos": [self.describir(t) for t in activos],
+            "avisando": [self.describir(t) for t in self.turnos.values() if t.estado == "avisando"],
             "cola": [self.describir(t) for t in sorted(
                 (x for x in self.turnos.values() if x.estado == "esperando"), key=lambda x: (x.rango, x.creado))],
             "historial": list(self.historial)[-50:],
@@ -299,6 +328,7 @@ class Arbitro:
     def _conceder(self, t: Turno):
         ahora = self.reloj()
         t.estado, t.concedido, t.caduca = "activo", ahora, ahora + self.aj.ttl_s
+        self.ultimo_uso[t.cliente] = ahora
         self._apuntar("concede", t)
 
     def _cancelar(self, t: Turno, motivo: str):
@@ -309,6 +339,8 @@ class Arbitro:
             cola.put_nowait({"tipo": "cancela", "turno": t.id, "motivo": motivo})
 
     def _acabar(self, t: Turno, estado: str, motivo: str | None = None):
+        if t.estado in ACTIVOS:
+            self.ultimo_uso[t.cliente] = self.reloj()
         t.estado, t.fin = estado, self.reloj()
         if motivo:
             t.motivo = motivo

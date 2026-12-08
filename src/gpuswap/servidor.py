@@ -13,23 +13,33 @@ DELETE /pausa
 GET    /avisos?cliente=X      SSE: {"tipo": "suelta", "recurso"} | {"tipo": "cancela", "turno"}
 POST   /cargado               {cliente, recurso, cargado}: lo que el programa tiene cargado por su cuenta (Libra…)
 POST   /liberar               {recursos: [..] | null}: descarga lo que no use ningún turno activo
+GET    /                      la página (web/index.html)
+GET    /ajustes, POST /ajustes   los ajustes que se pueden cambiar desde la página (se guardan en data/ajustes.json)
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 from aiohttp import web
 
-from gpuswap import __version__
+from gpuswap import __version__, deteccion
+from gpuswap import ajustes as ajustes_mod
 from gpuswap.ajustes import Ajustes
+from gpuswap.aviso import Avisador
+from gpuswap.deteccion import Vigia
 from gpuswap.nucleo import FINALES, Arbitro, Denegado, ErrorPeticion
 from gpuswap.recursos import Gestor, evento_sse
 
 CLAVE = web.AppKey("arbitro", Arbitro)
 GESTOR = web.AppKey("gestor", Gestor)
 CANALES = web.AppKey("canales", set)
+AJUSTES = web.AppKey("ajustes", Ajustes)
+VIGIA = web.AppKey("vigia", object)
+ARCHIVO = web.AppKey("archivo", object)
+WEB = Path(__file__).parent / "web"
 
 
 def _json(datos, status=200):
@@ -82,7 +92,7 @@ async def pedir(request):
         return _json({"estado": "denegado", "denegado": e.motivo}, 409)
     except (ErrorPeticion, TypeError, ValueError) as e:
         return _json({"error": str(e)}, 400)
-    if t.estado == "esperando":
+    if t.estado in ("esperando", "avisando"):
         await arb.esperar(t, _espera(arb, d))
     return _respuesta(arb, t)
 
@@ -90,7 +100,7 @@ async def pedir(request):
 async def esperar(request):
     arb, t = _turno(request)
     d = await _cuerpo(request)
-    if t.estado == "esperando":
+    if t.estado in ("esperando", "avisando"):
         await arb.esperar(t, _espera(arb, d))
     return _respuesta(arb, t)
 
@@ -113,7 +123,13 @@ async def soltar(request):
 
 
 async def estado(request):
-    return _json({"version": __version__, **request.app[CLAVE].estado(), **request.app[GESTOR].estado()})
+    d = {"version": __version__, "idioma": request.app[AJUSTES].idioma, **request.app[CLAVE].estado(),
+         **request.app[GESTOR].estado()}
+    v = request.app[VIGIA]
+    if v is not None and v.ultimo is not None:
+        d["delante"] = {"exe": v.ultimo.exe, "pantalla_completa": v.ultimo.completa}
+    d["inactivo_s"] = round(deteccion.segundos_inactivo(), 1)
+    return _json(d)
 
 
 async def avisos(request):
@@ -182,12 +198,40 @@ async def reanudar(request):
     return _json(arb.estado())
 
 
+async def pagina(request):
+    return web.FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+async def ver_ajustes(request):
+    return _json(ajustes_mod.a_dict(request.app[AJUSTES]))
+
+
+async def cambiar_ajustes(request):
+    d = await _cuerpo(request)
+    try:
+        ajustes_mod.aplicar(request.app[AJUSTES], d)
+    except (KeyError, TypeError, ValueError) as e:
+        return _json({"error": str(e)}, 400)
+    if request.app[ARCHIVO] is not None:
+        ajustes_mod.guardar(request.app[AJUSTES], request.app[ARCHIVO])
+    request.app[GESTOR].despertar()
+    return _json(ajustes_mod.a_dict(request.app[AJUSTES]))
+
+
 def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None, sondear: bool = True,
-              llama_swap: str = "http://127.0.0.1:8082", comfyui: str = "http://127.0.0.1:8188") -> web.Application:
+              llama_swap: str = "http://127.0.0.1:8082", comfyui: str = "http://127.0.0.1:8188",
+              juegos: bool = False, aviso: bool = False, bandeja: bool = False,
+              archivo: Path | None = None) -> web.Application:
+    """juegos, aviso y bandeja: lo que toca la pantalla del usuario; apagado en los tests, encendido en __main__."""
     app = web.Application()
+    app[AJUSTES] = ajustes
+    app[ARCHIVO] = archivo  # dónde guardar los cambios de la página (None: no se guardan)
     app[CLAVE] = arbitro or Arbitro(ajustes)
     app[GESTOR] = Gestor(ajustes, app[CLAVE], llama_swap, comfyui, sondear)
     app[CANALES] = set()
+    app[VIGIA] = Vigia(app[CLAVE], ajustes) if juegos else None
+    if aviso:
+        app[CLAVE].avisador = Avisador(ajustes)
 
     async def cerrar_canales(app):
         for t in list(app[CANALES]):
@@ -198,12 +242,33 @@ def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None, sondear: bool = 
     async def ciclo(app):
         await app[CLAVE].arrancar()
         await app[GESTOR].arrancar()
+        if app[VIGIA]:
+            await app[VIGIA].arrancar()
+        tareas = []
+        if bandeja:
+            from gpuswap.bandeja import Bandeja
+            b = Bandeja(app[CLAVE], ajustes, asyncio.get_running_loop(), f"http://127.0.0.1:{ajustes.puerto}/")
+            b.arrancar()
+
+            async def refrescar():
+                while True:
+                    await asyncio.sleep(1)
+                    b.actualizar()
+
+            tareas.append(asyncio.create_task(refrescar()))
         yield
+        for t in tareas:
+            t.cancel()
+        if app[VIGIA]:
+            await app[VIGIA].parar()
         await app[GESTOR].parar()
         await app[CLAVE].parar()
 
     app.cleanup_ctx.append(ciclo)
     app.add_routes([
+        web.get("/", pagina),
+        web.get("/ajustes", ver_ajustes),
+        web.post("/ajustes", cambiar_ajustes),
         web.post("/turno", pedir),
         web.get("/turno/{id}", ver),
         web.post("/turno/{id}/esperar", esperar),

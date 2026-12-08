@@ -135,18 +135,26 @@ En la práctica hay tres grupos que se excluyen: **Bonsai (+ Libra)**, **ACE-Ste
 
 ## Detección
 
-- **Juegos**: `SHQueryUserNotificationState` (`QUNS_RUNNING_D3D_FULL_SCREEN`, modo presentación…), cada 1-2 s.
-  Durante el segundo o dos que tarda en reaccionar, si el juego se queda sin VRAM el controlador de NVIDIA usa la
-  memoria del sistema (va lento un momento, no falla); con un juego no se nota porque tarda más en cargar.
+- **Juegos** (`deteccion.py`, cada segundo): es juego si la ventana de delante ocupa su monitor entero (o Windows dice
+  que hay una aplicación D3D a pantalla completa, `SHQueryUserNotificationState`) y su programa no está en la lista de
+  excluidos (navegadores, reproductores, Echo, VS Code, el explorador…). Los de `juegos_siempre` cuentan aunque vayan
+  en ventana. Bloquea tras 3 s seguidos y desbloquea tras 20 s sin juego (alt-tab o pasar por el escritorio no
+  desbloquea). Las dos listas y los márgenes se cambian en la página. Durante el segundo o tres que tarda en
+  reaccionar, si el juego se queda sin VRAM el controlador de NVIDIA usa la memoria del sistema (va lento un momento,
+  no falla); con un juego no se nota porque tarda más en cargar.
 - **Hay alguien delante**: tiempo desde la última entrada (`GetLastInputInfo`). Decide si se enseña el aviso.
 - Nada más es automático: ComfyUI, ACE-Step a mano u Ollama van con la pausa manual. Si algún día se olvida a menudo,
   se puede añadir la detección de la cola de ComfyUI.
 
 ## Interruptor de pausa
 
-- En la página de GPU Swap.
-- Icono en la bandeja del sistema (clic: pausar / reanudar; menú: pausar 30 min, 1 h, 2 h).
-- Por HTTP (`POST /pausa`, `DELETE /pausa`), para un comando de K-Desktop (acción HTTP) en un atajo o un menú.
+- En la página de GPU Swap (http://127.0.0.1:8095/).
+- Icono en la bandeja del sistema, un semáforo (verde libre, azul en uso, naranja pausa, rojo juego). Clic: pausar /
+  reanudar; menú: abrir la página, pausar 30 min, 1 h, 2 h, cerrar GPU Swap. Windows 11 lo esconde al principio en
+  el desplegable de la bandeja: arrastrarlo a la barra para tenerlo siempre a la vista.
+- `GPU Swap - Pausa.vbs` (alterna; `GPU Swap - Pausa.vbs 60` pausa una hora), para un comando de K-Desktop (acción
+  `runApp`) en un atajo o un menú.
+- Por HTTP (`POST /pausa {minutos}`, `DELETE /pausa`).
 
 ## API (HTTP local, solo 127.0.0.1:8095)
 
@@ -222,18 +230,25 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 4. ✅ Presupuesto de VRAM, turnos compartidos y desalojo (lo que lleva más tiempo sin usarse, primero).
 5. ✅ Medido `letras` de Radio Slop: pico de 6,5 GB (no cabe con Bonsai; sí con Libra).
 
-### Fase 3 — Juegos y pausa
-1. Detección de pantalla completa; corte, descarga y bloqueo hasta que acabe (con margen).
-2. Pausa manual (indefinida o con tiempo): API, icono en la bandeja.
-3. Presencia del usuario (para el aviso).
+### Fase 3 — Juegos y pausa ✅
+1. ✅ Detección de juegos (`deteccion.py`): corte, descarga y bloqueo hasta que acabe, con márgenes (3 s para
+   bloquear, 20 s sin juego para desbloquear). Probado con una ventana a pantalla completa de verdad.
+2. ✅ Pausa manual (indefinida o con tiempo): API, página, icono en la bandeja (`bandeja.py`) y
+   `GPU Swap - Pausa.vbs` (alterna; con un número, pausa esos minutos).
+3. ✅ Presencia del usuario (`GetLastInputInfo`), para el aviso.
 
-### Fase 4 — Aviso en pantalla
-1. Ventanita sin foco, siempre encima, semitransparente, cuenta atrás de 10 s, Cancelar / Posponer.
-2. Solo para clientes que lo pidan y tras un rato sin actividad suya.
+### Fase 4 — Aviso en pantalla ✅
+1. ✅ Ventanita sin foco (`aviso.py`, proceso aparte con tkinter), siempre encima, semitransparente, abajo a la derecha,
+   cuenta atrás de 10 s con barra, Cancelar / Posponer 30 min → el cliente recibe `Denegado("cancelado"|"pospuesto")`.
+2. ✅ Solo para clientes que lo pidan (`aviso: true`), con alguien delante (algo tocado en los últimos 2 min) y si ese
+   programa no ha usado la GPU en los últimos 10 min.
 
 ### Fase 5 — Integración
-1. Arranque con Windows, página web completa, comando de pausa en K-Desktop. (✅ lanzadores `GPU Swap.vbs` y
-   `GPU Swap - Close.vbs`.)
+1. ✅ Arranque con Windows (HKCU\...\Run «GPU Swap» → `wscript.exe "E:\ProjectAI\GPU Swap\GPU Swap.vbs"`),
+   lanzadores `GPU Swap.vbs` / `GPU Swap - Close.vbs`, página web completa en http://127.0.0.1:8095/ (estado en
+   vivo, VRAM, turnos, historial, pausa, ajustes; español e inglés). Pendiente con el usuario: el comando de
+   K-Desktop (una acción `runApp` a `GPU Swap - Pausa.vbs`); hay que añadirlo con K-Desktop cerrado y volver a abrirlo
+   como administrador, así que no se hizo de noche.
 2. ✅ Echo y Radio Slop integrados (8-12-2026, el usuario dio permiso para hacerlo desde aquí): los dos usan la
    entrada compartida, piden turno y sueltan lo suyo cuando se les pide. Cada uno lleva una copia de
    `src/gpuswap/cliente.py` (`gpuswap_cliente.py`): si cambia, copiarla.

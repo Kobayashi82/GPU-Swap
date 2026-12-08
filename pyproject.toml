@@ -8,6 +8,8 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "aiohttp>=3.10",
+    "pillow>=13.0.0",
+    "pystray>=0.19.5",
 ]
 
 [project.scripts]
