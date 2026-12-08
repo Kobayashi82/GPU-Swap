@@ -96,6 +96,20 @@ en la caché de Windows; desde disco frío será algo más.
 necesita del total). Con Libra a la vez (el caso de Echo) el pico es 11,7 GB y quedan 580 MiB libres; Libra no va
 más lento. Si se viera que se desborda (Chrome con muchas pestañas, etc.), se baja a 24 576 (quedan 925 MiB).
 
+### Modos de ACE-Step
+
+Mismas dos canciones (30 s y 90 s, misma semilla) con los dos DiT y los dos motores del LM:
+
+| Modo | VRAM (cargado / pico) | Carga | 30 s | 90 s |
+|---|---|---|---|---|
+| **turbo + vLLM** (el de Radio Slop) | 9,5 / 10,8 GB | 40 s | 8,8 s | 12,4 s |
+| turbo + PyTorch (`RADIO_LM=pt`) | 5,5 / 8,8 GB | 27 s | 15,0 s | 25,0 s |
+| xl-turbo + vLLM | 10,6 / 11,4 GB | 44 s | 30,6 s | 70,4 s |
+| xl-turbo + PyTorch | 10,6 / 11,4 GB | 29 s | 30,5 s | 69,8 s |
+
+Decisión: Radio Slop sigue con **turbo + vLLM** (lo más rápido). turbo + PyTorch cabría con Libra, pero no con
+Bonsai, así que no evita los cortes; queda como opción. xl-turbo es 3-6 veces más lento.
+
 ### Qué cabe a la vez en 12 GB
 
 | | Bonsai 32k | Libra | ACE-Step | Klein 9B |
