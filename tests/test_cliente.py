@@ -73,7 +73,7 @@ def test_turno_simple(url):
         assert not t.sin_gpuswap
         e = llamar(url, "GET", "/estado")[1]
         assert [a["cliente"] for a in e["activos"]] == ["echo"]
-        assert e["en_uso_mib"] == 11300
+        assert e["en_uso_mib"] == 10900
         time.sleep(2)  # más que el ttl: el hilo lo renueva
         assert llamar(url, "GET", f"/turno/{t.id}")[1]["estado"] == "activo"
     codigo, d = llamar(url, "GET", f"/turno/{t.id}")

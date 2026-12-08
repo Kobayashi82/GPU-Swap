@@ -40,7 +40,7 @@ async def test_bonsai_compartido(arb):
     ts = [arb.crear(c, ["bonsai"], p) for c, p in
           [("radio-slop", "fondo"), ("anyone", "rapida"), ("echo", "inmediata")]]
     assert [t.estado for t in ts] == ["activo"] * 3
-    # Echo con Libra también cabe (Bonsai 9,3 + Libra 2,0 ≤ 11,5)
+    # Echo con Libra también cabe (Bonsai 8,9 + Libra 2,0 ≤ 11)
     assert arb.crear("echo", ["bonsai", "libra"], "inmediata").estado == "activo"
 
 
@@ -196,7 +196,7 @@ async def test_juego_deniega_lo_que_espera(arb):
 async def test_estado(arb):
     arb.crear("echo", ["bonsai", "libra"], "inmediata")
     e = arb.estado()
-    assert e["en_uso_mib"] == 11300
+    assert e["en_uso_mib"] == 10900
     assert len(e["activos"]) == 1 and e["cola"] == []
 
 

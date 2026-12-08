@@ -21,10 +21,10 @@ class Recurso:
 class Ajustes:
     host: str = "127.0.0.1"
     puerto: int = 8095
-    # VRAM que se puede repartir: 12 282 MiB de la 4070 Super menos Windows, navegador, etc.
-    presupuesto_mib: int = 11500
+    # VRAM que se puede repartir: 12 282 MiB de la 4070 Super menos Windows (de día, dwm llega a ~1,1 GB), navegador...
+    presupuesto_mib: int = 11000
     recursos: dict[str, Recurso] = field(default_factory=lambda: {
-        "bonsai": Recurso("bonsai", 9300, compartido=True),  # Llama-Swap, entrada -shared, 32k
+        "bonsai": Recurso("bonsai", 8900, compartido=True),  # Llama-Swap, entrada -shared, 24k
         "libra": Recurso("libra", 2000),  # cada programa tiene el suyo
         "acestep": Recurso("acestep", 10800),  # turbo + vLLM
         "comfyui": Recurso("comfyui", 10900, compartido=True),  # FLUX.2 Klein 9B

@@ -80,8 +80,8 @@ RTX 4070 Super: 12 282 MiB. Windows con VS Code y Chrome abiertos: unos 480 MiB.
 | Recurso | VRAM cargado | Pico trabajando | Carga | Descarga | Trabajo |
 |---|---|---|---|---|---|
 | Bonsai, 3 slots, 16k | 8,5 GB | 8,6 GB | 3 s | 0,5 s | 80-88 tokens/s con una petición |
-| Bonsai, 3 slots, 24k | 8,9 GB | 8,9 GB | 3 s | 0,5 s | |
-| **Bonsai, 3 slots, 32k** (elegido) | 9,2 GB | 9,3 GB | 3 s | 0,5 s | 3 peticiones a la vez: ~47 tokens/s cada una |
+| **Bonsai, 3 slots, 24k** (elegido) | 8,9 GB | 8,9 GB | 3 s | 0,5 s | |
+| Bonsai, 3 slots, 32k | 9,2 GB | 9,3 GB | 3 s | 0,5 s | 3 peticiones a la vez: ~47 tokens/s cada una |
 | Bonsai, 3 slots, 48k | 9,8 GB | 9,9 GB | 3 s | 0,5 s | |
 | Bonsai, 3 slots, 64k | 10,4 GB | 10,5 GB | 3 s | 0,5 s | |
 | Libra (proceso de Radio Slop) | 1,3 GB | 2,0 GB | 2 s (5 s con el arranque de Python) | al salir | 2,5 s por un diálogo de dos frases |
@@ -92,9 +92,11 @@ RTX 4070 Super: 12 282 MiB. Windows con VS Code y Chrome abiertos: unos 480 MiB.
 Bonsai gasta unos 8,1 GB fijos más ~40 MiB por cada 1k de contexto (caché q8_0). La carga es de 3 s con el archivo
 en la caché de Windows; desde disco frío será algo más.
 
-**Contexto de la entrada compartida: 32 768** en total para los 3 slots (`--kv-unified`: cada programa usa lo que
-necesita del total). Con Libra a la vez (el caso de Echo) el pico es 11,7 GB y quedan 580 MiB libres; Libra no va
-más lento. Si se viera que se desborda (Chrome con muchas pestañas, etc.), se baja a 24 576 (quedan 925 MiB).
+**Contexto de la entrada compartida: 24 576** en total para los 3 slots (`--kv-unified`: cada programa usa lo que
+necesita del total). Primero se eligió 32 768 (con Libra, pico de 11,7 GB y 580 MiB libres esta noche, con Windows
+gastando 480 MiB), pero de día Windows (dwm) llega a ~1,1 GB y el 6-dic la entrada de Echo con 32k ya desbordó la
+gráfica: se queda en 24 576 (pico de 11,4 GB con Libra), lo mismo que eligió el usuario para Echo. GPU Swap reparte
+11 000 MiB.
 
 ### Modos de ACE-Step
 
@@ -112,9 +114,9 @@ Bonsai, así que no evita los cortes; queda como opción. xl-turbo es 3-6 veces 
 
 ### Qué cabe a la vez en 12 GB
 
-| | Bonsai 32k | Libra | ACE-Step | Klein 9B |
+| | Bonsai 24k | Libra | ACE-Step | Klein 9B |
 |---|---|---|---|---|
-| **Bonsai 32k** | — | ✅ justo (11,7 GB) | ❌ | ❌ |
+| **Bonsai 24k** | — | ✅ justo (11,4 GB) | ❌ | ❌ |
 | **Libra** | ✅ justo | ✅ (dos Libra, 4 GB) | ❌ (12,7 GB) | ❌ |
 | **ACE-Step** | ❌ | ❌ | — | ❌ |
 | **Klein 9B** | ❌ | ❌ | ❌ | — |
@@ -162,7 +164,9 @@ GET    /turno/{id}
 GET    /estado             activos, cola, VRAM en uso según los turnos, bloqueo, historial
 POST   /pausa              {minutos: null|N}
 DELETE /pausa
-GET    /avisos?cliente=    (fase 2) SSE: "suelta <recurso>"
+GET    /avisos?cliente=    SSE: {"tipo": "suelta", "recurso"} | {"tipo": "cancela", "turno"}
+POST   /cargado            {cliente, recurso, cargado}: lo que el programa tiene cargado por su cuenta (Libra…)
+POST   /liberar            {recursos: [..] | null}: descarga lo que no use ningún turno activo
 ```
 
 Al cortar un turno, su dueño se entera al momento por la renovación que tiene escuchando, y tiene **3 s** para soltar;
@@ -192,13 +196,14 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 
 - Python (uv), servidor HTTP asíncrono, sin base de datos (estado en memoria + ajustes en JSON).
 - Arranca con Windows sin ventana (lanzadores `.vbs`, como el resto de programas de `E:\ProjectAI`).
+- Arranque: `GPU Swap.vbs` (sin ventana, log en `data/gpuswap.log`); cerrar con `GPU Swap - Close.vbs`.
 - Puerto **8095** (ocupados: 8080, 8082, 8088, 8090, 8091, 8093, 8096, 8188, 8190, 8770, 2502, 3000, 7090).
 
 ## Fases
 
 ### Fase 0 — Medición
 1. ✅ Estructura del repo, uv, tests.
-2. ✅ Entrada compartida de Bonsai en Llama-Swap (3 slots, `--kv-unified`, 32k en total).
+2. ✅ Entrada compartida de Bonsai en Llama-Swap (3 slots, `--kv-unified`, 24k en total).
 3. ✅ Medir VRAM y tiempos de carga/descarga de cada recurso: Bonsai (con cada contexto), Libra, ACE-Step,
    FLUX.2 Klein. Medir lo que gasta Windows de base. Falta `letras` de Radio Slop (se mide en la fase 2).
 4. ✅ Tabla de compatibilidades: qué cabe a la vez en 12 GB.
@@ -210,10 +215,11 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 4. ✅ Tests con clientes simulados.
 
 ### Fase 2 — Recursos
-1. Llama-Swap: qué hay cargado, slots ocupados, descargar.
-2. ComfyUI para las imágenes de Anyone: `/free` al terminar.
-3. Recursos dentro de los clientes: canal SSE de avisos ("suelta X").
-4. Presupuesto de VRAM, turnos compartidos y desalojo.
+1. ✅ Llama-Swap: qué hay cargado (`/running`) y descargar (`/api/models/unload/<m>`).
+2. ✅ ComfyUI para las imágenes de Anyone: si tiene modelos en la GPU (`/system_stats`) y `/free`.
+3. ✅ Recursos dentro de los clientes: `POST /cargado` y canal SSE de avisos ("suelta X").
+4. ✅ Presupuesto de VRAM, turnos compartidos y desalojo (lo que lleva más tiempo sin usarse, primero).
+5. Pendiente: medir `letras` de Radio Slop (ahora cuenta 3 GB a ojo).
 
 ### Fase 3 — Juegos y pausa
 1. Detección de pantalla completa; corte, descarga y bloqueo hasta que acabe (con margen).
@@ -225,9 +231,17 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 2. Solo para clientes que lo pidan y tras un rato sin actividad suya.
 
 ### Fase 5 — Integración
-1. Arranque con Windows, lanzadores, página web completa, comando de pausa en K-Desktop.
-2. Instrucciones para el chat de Echo y el de Radio Slop (entrada compartida de Bonsai, pedir turno, soltar Libra y
-   ACE-Step cuando se les pida, qué hacer sin turno).
+1. Arranque con Windows, página web completa, comando de pausa en K-Desktop. (✅ lanzadores `GPU Swap.vbs` y
+   `GPU Swap - Close.vbs`.)
+2. ✅ Echo y Radio Slop integrados (8-12-2026, el usuario dio permiso para hacerlo desde aquí): los dos usan la
+   entrada compartida, piden turno y sueltan lo suyo cuando se les pide. Cada uno lleva una copia de
+   `src/gpuswap/cliente.py` (`gpuswap_cliente.py`): si cambia, copiarla.
+   - Radio Slop (`radio/gpu.py`): turno de fondo por fase (escribir: bonsai, letras, música: acestep, voz: libra); si
+     se le corta, mata el trabajo y repite la fase cuando vuelve a tener turno. Sin Llama-Swap, su llama-server propio.
+   - Echo (`core/echo/gpu.py`): turno inmediato mientras escucha, piensa o habla; avisa de Libra y lo suelta si se le
+     pide; descargar su modelo pasa por `/liberar`; con juego o pausa lo dice en pantalla.
+   - Probado de verdad: un bloque forzado de Radio Slop cortado por Echo en mitad de ACE-Step (Echo con turno en
+     0,6 s, la música se repitió sola), Echo soltando Libra para ACE-Step, y Echo en pausa.
 3. Anyone lo usa desde su fase 2.
 4. Opcional: estado en el hub de KobaNet.
 
