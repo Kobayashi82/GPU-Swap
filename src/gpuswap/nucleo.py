@@ -1,0 +1,327 @@
+"""Núcleo de turnos: quién usa la GPU, quién espera y a quién se corta. Sin HTTP.
+
+Reglas:
+- Un turno pide recursos (bonsai, libra…) con una prioridad: inmediata > rápida > fondo.
+- Se concede si lo que piden los turnos activos más él cabe en el presupuesto de VRAM. Los recursos compartidos
+  (Bonsai, ComfyUI) cuentan una vez; los demás, una vez por programa (el Libra de Echo y el de Radio Slop son dos).
+- Si no cabe, un turno inmediato o rápido corta a los de menor prioridad: se les avisa ("cancelar") y tienen
+  `gracia_s` para soltar; después se les quita. Lo de fondo no corta a nadie: espera.
+- Mientras un turno rápido o inmediato espera a que se suelte lo cortado, lo que necesita queda reservado: lo de
+  detrás no se lo puede quitar. Lo de fondo que espera no reserva (lo pequeño puede colarse).
+- Con bloqueo (juego o pausa) no se concede nada: lo activo se corta, lo inmediato y rápido se deniega al momento y
+  lo de fondo espera a que acabe.
+- Un turno activo caduca si no se renueva en `ttl_s`; uno en cola, si nadie lo espera en `ttl_espera_s`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+import time
+from collections import deque
+from dataclasses import dataclass, field
+
+from gpuswap.ajustes import Ajustes
+
+PRIORIDADES = {"inmediata": 0, "rapida": 1, "fondo": 2}
+ACTIVOS = ("activo", "cancelando")
+FINALES = ("terminado", "caducado", "cortado", "denegado")
+RETENER_FINALES_S = 60.0
+
+
+class Denegado(Exception):
+    def __init__(self, motivo: str):
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+class ErrorPeticion(ValueError):
+    pass
+
+
+@dataclass(eq=False)
+class Turno:
+    id: str
+    cliente: str
+    necesita: frozenset[str]
+    prioridad: str
+    segundos: float
+    creado: float
+    aviso: bool = False
+    estado: str = "esperando"
+    concedido: float | None = None
+    caduca: float = 0.0
+    plazo: float | None = None  # cuando está cancelando: hasta cuándo tiene para soltar
+    motivo: str | None = None  # por qué terminó (o por qué se le canceló)
+    visto: float = 0.0
+    escuchando: int = 0
+    fin: float | None = None
+
+    @property
+    def rango(self) -> int:
+        return PRIORIDADES[self.prioridad]
+
+
+@dataclass
+class Bloqueo:
+    juego: bool = False
+    pausa: bool = False
+    pausa_hasta: float | None = None  # reloj de pared (time.time), para enseñarlo
+
+    @property
+    def motivo(self) -> str | None:
+        return "juego" if self.juego else "pausa" if self.pausa else None
+
+
+class Arbitro:
+    def __init__(self, ajustes: Ajustes, reloj=time.monotonic):
+        self.aj = ajustes
+        self.reloj = reloj
+        self.turnos: dict[str, Turno] = {}
+        self.bloqueo = Bloqueo()
+        self.historial: deque[dict] = deque(maxlen=200)
+        self._ids = itertools.count(1)
+        self._cambio = asyncio.Condition()
+        self._tarea: asyncio.Task | None = None
+        self.avisos: dict[str, list[asyncio.Queue]] = {}
+
+    # ---------- ciclo ----------
+
+    async def arrancar(self):
+        self._tarea = asyncio.create_task(self._vigilar())
+
+    async def parar(self):
+        if self._tarea:
+            self._tarea.cancel()
+            try:
+                await self._tarea
+            except asyncio.CancelledError:
+                pass
+
+    async def _vigilar(self):
+        while True:
+            await asyncio.sleep(self.aj.tic_s)
+            await self.tic()
+
+    async def tic(self):
+        """Caducidades, plazos de corte y fin de la pausa con tiempo; luego reparte."""
+        ahora = self.reloj()
+        for t in list(self.turnos.values()):
+            if t.estado == "activo" and ahora > t.caduca:
+                self._acabar(t, "caducado", "sin renovar")
+            elif t.estado == "cancelando" and ahora > min(t.plazo, t.caduca):
+                self._acabar(t, "cortado", t.motivo)
+            elif t.estado == "esperando" and not t.escuchando and ahora - t.visto > self.aj.ttl_espera_s:
+                self._acabar(t, "caducado", "nadie esperaba")
+            elif t.estado in FINALES and ahora - t.fin > RETENER_FINALES_S:
+                del self.turnos[t.id]
+        if self.bloqueo.pausa_hasta is not None and time.time() >= self.bloqueo.pausa_hasta:
+            self._reanudar()
+        await self._avisar_cambio()
+
+    # ---------- API ----------
+
+    def crear(self, cliente: str, necesita, prioridad: str = "fondo", segundos: float = 60,
+              aviso: bool = False) -> Turno:
+        necesita = frozenset(necesita or ())
+        if not cliente:
+            raise ErrorPeticion("falta el cliente")
+        if prioridad not in PRIORIDADES:
+            raise ErrorPeticion(f"prioridad desconocida: {prioridad}")
+        if not necesita:
+            raise ErrorPeticion("hay que decir qué recursos necesita")
+        if desconocidos := necesita - self.aj.recursos.keys():
+            raise ErrorPeticion(f"recursos desconocidos: {', '.join(sorted(desconocidos))}")
+        if self._mib({(cliente, r) for r in necesita}) > self.aj.presupuesto_mib:
+            raise Denegado("no_cabe")
+        if self.bloqueo.motivo and prioridad != "fondo":
+            raise Denegado(self.bloqueo.motivo)
+        ahora = self.reloj()
+        t = Turno(id=f"t{next(self._ids)}", cliente=cliente, necesita=necesita, prioridad=prioridad,
+                  segundos=float(segundos), creado=ahora, aviso=aviso, visto=ahora)
+        self.turnos[t.id] = t
+        self._apuntar("pide", t)
+        self._repartir()
+        return t
+
+    async def esperar(self, t: Turno, segundos: float) -> Turno:
+        """Espera hasta que el turno cambia de estado o pasan `segundos`."""
+        antes = t.estado
+        t.escuchando += 1
+        try:
+            async with self._cambio:
+                await asyncio.wait_for(self._cambio.wait_for(lambda: t.estado != antes), segundos)
+        except TimeoutError:
+            pass
+        finally:
+            t.escuchando -= 1
+            t.visto = self.reloj()
+        return t
+
+    async def renovar(self, t: Turno, espera: float = 0) -> Turno:
+        """Renueva y, si se pide, se queda escuchando (long-poll) hasta que cambie el estado: así el que tiene el
+        turno se entera al momento de que se le corta. Vuelve a renovar al terminar."""
+        if t.estado == "activo":
+            t.caduca = self.reloj() + self.aj.ttl_s
+            if espera > 0:
+                await self.esperar(t, min(espera, self.aj.ttl_s / 2))
+        if t.estado in ACTIVOS:
+            t.caduca = self.reloj() + self.aj.ttl_s
+        return t
+
+    async def soltar(self, t: Turno):
+        if t.estado in ACTIVOS:
+            self._acabar(t, "terminado", "cortado a tiempo" if t.estado == "cancelando" else None)
+        elif t.estado == "esperando":
+            self._acabar(t, "terminado", "dejó la cola")
+        await self._avisar_cambio()
+
+    async def pausar(self, minutos: float | None = None):
+        self.bloqueo.pausa = True
+        self.bloqueo.pausa_hasta = time.time() + minutos * 60 if minutos else None
+        self.historial.append({"t": time.time(), "evento": "pausa", "minutos": minutos})
+        self._bloquear()
+        await self._avisar_cambio()
+
+    async def reanudar(self):
+        self._reanudar()
+        await self._avisar_cambio()
+
+    def _reanudar(self):
+        if self.bloqueo.pausa:
+            self.bloqueo.pausa = False
+            self.bloqueo.pausa_hasta = None
+            self.historial.append({"t": time.time(), "evento": "reanuda"})
+            self._repartir()
+
+    async def poner_juego(self, hay: bool):
+        if hay == self.bloqueo.juego:
+            return
+        self.bloqueo.juego = hay
+        self.historial.append({"t": time.time(), "evento": "juego" if hay else "fin_juego"})
+        if hay:
+            self._bloquear()
+        else:
+            self._repartir()
+        await self._avisar_cambio()
+
+    def buscar(self, id: str) -> Turno | None:
+        return self.turnos.get(id)
+
+    def posicion(self, t: Turno) -> int | None:
+        if t.estado != "esperando":
+            return None
+        cola = sorted((x for x in self.turnos.values() if x.estado == "esperando"), key=lambda x: (x.rango, x.creado))
+        return cola.index(t) + 1
+
+    def estado(self) -> dict:
+        activos = [t for t in self.turnos.values() if t.estado in ACTIVOS]
+        return {
+            "bloqueo": self.bloqueo.motivo,
+            "pausa_hasta": self.bloqueo.pausa_hasta,
+            "presupuesto_mib": self.aj.presupuesto_mib,
+            "en_uso_mib": self._mib(self._claves(activos)),
+            "activos": [self.describir(t) for t in activos],
+            "cola": [self.describir(t) for t in sorted(
+                (x for x in self.turnos.values() if x.estado == "esperando"), key=lambda x: (x.rango, x.creado))],
+            "historial": list(self.historial)[-50:],
+        }
+
+    def describir(self, t: Turno) -> dict:
+        d = {"id": t.id, "cliente": t.cliente, "necesita": sorted(t.necesita), "prioridad": t.prioridad,
+             "estado": t.estado, "segundos": t.segundos}
+        ahora = self.reloj()
+        if t.estado in ACTIVOS:
+            d["caduca_en"] = round(t.caduca - ahora, 1)
+            d["renovar_cada"] = round(self.aj.ttl_s / 3, 1)
+            d["lleva"] = round(ahora - t.concedido, 1)
+        if t.estado == "cancelando":
+            d["cancelar"] = True
+            d["plazo_en"] = round(t.plazo - ahora, 1)
+        if t.estado == "esperando":
+            d["posicion"] = self.posicion(t)
+        if t.motivo:
+            d["motivo"] = t.motivo
+        return d
+
+    # ---------- reparto ----------
+
+    def _claves(self, turnos) -> set[tuple[str, str]]:
+        """(dueño, recurso): los compartidos son de todos ("*"), los demás de cada programa."""
+        return {("*" if self.aj.recursos[r].compartido else t.cliente, r) for t in turnos for r in t.necesita}
+
+    def _mib(self, claves) -> int:
+        return sum(self.aj.recursos[r].mib for _, r in {("*" if self.aj.recursos[r].compartido else c, r)
+                                                          for c, r in claves})
+
+    def _cabe(self, turnos) -> bool:
+        return self._mib(self._claves(turnos)) <= self.aj.presupuesto_mib
+
+    def _repartir(self):
+        activos = [t for t in self.turnos.values() if t.estado in ACTIVOS]
+        cola = sorted((t for t in self.turnos.values() if t.estado == "esperando"), key=lambda t: (t.rango, t.creado))
+        if self.bloqueo.motivo:
+            for t in cola:
+                if t.prioridad != "fondo":
+                    self._acabar(t, "denegado", self.bloqueo.motivo)
+            return
+        reservado: list[Turno] = []
+        for t in cola:
+            if self._cabe(activos + reservado + [t]):
+                self._conceder(t)
+                activos.append(t)
+                continue
+            if t.prioridad == "fondo":
+                continue  # espera sin reservar ni cortar
+            # Lo que ya se está cortando se irá; si con eso basta, a esperar.
+            quedan = [a for a in activos if a.estado == "activo"]
+            if not self._cabe(quedan + reservado + [t]):
+                victimas = []
+                for v in sorted((a for a in quedan if a.rango > t.rango),
+                                key=lambda a: (-a.rango, -(a.concedido or 0))):
+                    victimas.append(v)
+                    if self._cabe([a for a in quedan if a not in victimas] + reservado + [t]):
+                        break
+                else:
+                    victimas = None  # ni cortando todo lo que puede cabe: espera a los de su nivel
+                if victimas:
+                    for v in victimas:
+                        self._cancelar(v, f"cortado por {t.cliente} ({t.prioridad})")
+            reservado.append(t)
+
+    def _bloquear(self):
+        for t in list(self.turnos.values()):
+            if t.estado == "activo":
+                self._cancelar(t, self.bloqueo.motivo)
+        self._repartir()
+
+    def _conceder(self, t: Turno):
+        ahora = self.reloj()
+        t.estado, t.concedido, t.caduca = "activo", ahora, ahora + self.aj.ttl_s
+        self._apuntar("concede", t)
+
+    def _cancelar(self, t: Turno, motivo: str):
+        t.estado, t.motivo = "cancelando", motivo
+        t.plazo = self.reloj() + self.aj.gracia_s
+        self._apuntar("cancela", t, motivo)
+        for cola in self.avisos.get(t.cliente, []):
+            cola.put_nowait({"tipo": "cancela", "turno": t.id, "motivo": motivo})
+
+    def _acabar(self, t: Turno, estado: str, motivo: str | None = None):
+        t.estado, t.fin = estado, self.reloj()
+        if motivo:
+            t.motivo = motivo
+        self._apuntar(estado, t, motivo)
+        if estado != "denegado":
+            self._repartir()
+
+    def _apuntar(self, evento: str, t: Turno, motivo: str | None = None):
+        e = {"t": time.time(), "evento": evento, "turno": t.id, "cliente": t.cliente, "prioridad": t.prioridad,
+             "necesita": sorted(t.necesita)}
+        if motivo:
+            e["motivo"] = motivo
+        self.historial.append(e)
+
+    async def _avisar_cambio(self):
+        async with self._cambio:
+            self._cambio.notify_all()

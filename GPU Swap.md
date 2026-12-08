@@ -145,26 +145,43 @@ En la práctica hay tres grupos que se excluyen: **Bonsai (+ Libra)**, **ACE-Ste
 - Icono en la bandeja del sistema (clic: pausar / reanudar; menú: pausar 30 min, 1 h, 2 h).
 - Por HTTP (`POST /pausa`, `DELETE /pausa`), para un comando de K-Desktop (acción HTTP) en un atajo o un menú.
 
-## API (HTTP local, solo 127.0.0.1)
+## API (HTTP local, solo 127.0.0.1:8095)
 
 ```
-POST   /turno            {cliente, necesita: ["bonsai"], prioridad: "inmediata"|"rapida"|"fondo", segundos_estimados, aviso: false}
-                         → espera (long-poll) hasta concederlo → {id, caduca_en}
-                         → o {denegado: "pausa"|"juego"} al momento si está bloqueado y la prioridad no puede esperar
-POST   /turno/{id}/renovar
-DELETE /turno/{id}       (soltar)
-GET    /estado           quién tiene la GPU, cola, recursos cargados, pausa/juego
-GET    /avisos?cliente=  SSE: "suelta <recurso>", "cancela <turno>"
-POST   /pausa            {minutos: null|N}
+POST   /turno              {cliente, necesita: ["bonsai"], prioridad: "inmediata"|"rapida"|"fondo",
+                            segundos_estimados, aviso: false, espera: 20}
+                           → 200 {id, estado: "activo", caduca_en, renovar_cada}
+                           → 200 {id, estado: "esperando", posicion} si pasan `espera` s sin concederlo
+                           → 409 {denegado: "pausa"|"juego"|"no_cabe"}   (lo de fondo no se deniega: espera)
+POST   /turno/{id}/esperar {espera}  → sigue esperando en la cola, igual que arriba
+POST   /turno/{id}/renovar {espera}  → renueva y escucha (long-poll) hasta que cambie el estado:
+                           → 200 {estado: "activo"} | 200 {estado: "cancelando", cancelar: true, motivo, plazo_en}
+                           → 410 si ya acabó (terminado, caducado, cortado) | 404 si no existe
+DELETE /turno/{id}         soltar (también para dejar la cola)
+GET    /turno/{id}
+GET    /estado             activos, cola, VRAM en uso según los turnos, bloqueo, historial
+POST   /pausa              {minutos: null|N}
 DELETE /pausa
+GET    /avisos?cliente=    (fase 2) SSE: "suelta <recurso>"
 ```
 
-Librería cliente en Python (un solo archivo, sin dependencias) para usar con `with`:
+Al cortar un turno, su dueño se entera al momento por la renovación que tiene escuchando, y tiene **3 s** para soltar;
+después se le quita (en la fase 2, GPU Swap descargará lo suyo). Un turno que no se renueva en 30 s caduca; uno en
+cola que nadie espera en 30 s se quita.
+
+Librería cliente: `src/gpuswap/cliente.py`, un solo archivo sin dependencias que se copia tal cual a cada programa:
 
 ```python
-with gpuswap.turno("radio-slop", necesita=["bonsai"], prioridad="fondo", segundos=100) as t:
-    escribir_dialogo(cancelado=t.cancelado)
+from gpuswap_cliente import turno, Denegado
+
+with turno("radio-slop", ["bonsai"], prioridad="fondo", segundos=100) as t:
+    for trozo in escribir_dialogo():
+        if t.cancelado():
+            break               # GPU Swap pide la GPU: se repite más tarde
 ```
+
+Si GPU Swap no está en marcha, el bloque se ejecuta igual (`t.sin_gpuswap`). Con juego o pausa, lo inmediato y lo
+rápido reciben `Denegado`; lo de fondo espera (o `espera_max=N` para no esperar más de N s).
 
 ## Página web
 
@@ -187,10 +204,10 @@ cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos.
 4. ✅ Tabla de compatibilidades: qué cabe a la vez en 12 GB.
 
 ### Fase 1 — Núcleo de turnos
-1. Servicio con la API de turnos: pedir (long-poll), renovar, soltar, caducidad.
-2. Las tres prioridades y el corte de lo de fondo (aviso "cancela", espera, desalojo).
-3. Librería cliente con `with`, señal de cancelado y modo "sin GPU Swap".
-4. Tests con clientes simulados.
+1. ✅ Servicio con la API de turnos: pedir (long-poll), renovar, soltar, caducidad.
+2. ✅ Las tres prioridades y el corte de lo de fondo (aviso "cancela", espera, desalojo).
+3. ✅ Librería cliente con `with`, señal de cancelado y modo "sin GPU Swap".
+4. ✅ Tests con clientes simulados.
 
 ### Fase 2 — Recursos
 1. Llama-Swap: qué hay cargado, slots ocupados, descargar.

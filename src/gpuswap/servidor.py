@@ -1,0 +1,150 @@
+"""API HTTP de GPU Swap (solo 127.0.0.1).
+
+POST   /turno                 {cliente, necesita, prioridad, segundos_estimados, aviso, espera}
+                              → 200 {id, estado: "activo"|"esperando", ...} | 409 {denegado} | 400
+POST   /turno/{id}/esperar    {espera} → como arriba
+POST   /turno/{id}/renovar    {espera: s} → renueva y escucha hasta que cambie el estado (long-poll)
+                              → 200 {estado, cancelar, caduca_en} | 410 si ya acabó | 404
+DELETE /turno/{id}            → 204
+GET    /turno/{id}
+GET    /estado
+POST   /pausa                 {minutos: null|N}
+DELETE /pausa
+"""
+
+from __future__ import annotations
+
+import json
+
+from aiohttp import web
+
+from gpuswap import __version__
+from gpuswap.ajustes import Ajustes
+from gpuswap.nucleo import FINALES, Arbitro, Denegado, ErrorPeticion
+
+CLAVE = web.AppKey("arbitro", Arbitro)
+
+
+def _json(datos, status=200):
+    return web.json_response(datos, status=status, dumps=lambda d: json.dumps(d, ensure_ascii=False))
+
+
+async def _cuerpo(request) -> dict:
+    if not request.can_read_body:
+        return {}
+    try:
+        datos = await request.json()
+    except json.JSONDecodeError as e:
+        raise web.HTTPBadRequest(text=f"JSON no válido: {e}") from None
+    if not isinstance(datos, dict):
+        raise web.HTTPBadRequest(text="se esperaba un objeto JSON")
+    return datos
+
+
+def _turno(request):
+    arb = request.app[CLAVE]
+    t = arb.buscar(request.match_info["id"])
+    if t is None:
+        raise web.HTTPNotFound(text="turno desconocido")
+    return arb, t
+
+
+def _respuesta(arb, t):
+    d = arb.describir(t)
+    if t.estado == "denegado":
+        return _json({**d, "denegado": t.motivo}, 409)
+    if t.estado in FINALES:
+        return _json(d, 410)
+    return _json(d)
+
+
+def _espera(arb, datos) -> float:
+    try:
+        return max(0.0, min(float(datos.get("espera", arb.aj.espera_http_s)), arb.aj.espera_http_s))
+    except (TypeError, ValueError):
+        raise web.HTTPBadRequest(text="espera no válida") from None
+
+
+async def pedir(request):
+    arb = request.app[CLAVE]
+    d = await _cuerpo(request)
+    try:
+        t = arb.crear(str(d.get("cliente") or ""), d.get("necesita"), d.get("prioridad", "fondo"),
+                      float(d.get("segundos_estimados", 60)), bool(d.get("aviso", False)))
+    except Denegado as e:
+        return _json({"estado": "denegado", "denegado": e.motivo}, 409)
+    except (ErrorPeticion, TypeError, ValueError) as e:
+        return _json({"error": str(e)}, 400)
+    if t.estado == "esperando":
+        await arb.esperar(t, _espera(arb, d))
+    return _respuesta(arb, t)
+
+
+async def esperar(request):
+    arb, t = _turno(request)
+    d = await _cuerpo(request)
+    if t.estado == "esperando":
+        await arb.esperar(t, _espera(arb, d))
+    return _respuesta(arb, t)
+
+
+async def ver(request):
+    arb, t = _turno(request)
+    return _respuesta(arb, t)
+
+
+async def renovar(request):
+    arb, t = _turno(request)
+    d = await _cuerpo(request)
+    return _respuesta(arb, await arb.renovar(t, _espera(arb, d) if "espera" in d else 0))
+
+
+async def soltar(request):
+    arb, t = _turno(request)
+    await arb.soltar(t)
+    return web.Response(status=204)
+
+
+async def estado(request):
+    return _json({"version": __version__, **request.app[CLAVE].estado()})
+
+
+async def pausar(request):
+    arb = request.app[CLAVE]
+    d = await _cuerpo(request)
+    minutos = d.get("minutos")
+    try:
+        minutos = float(minutos) if minutos is not None else None
+    except (TypeError, ValueError):
+        return _json({"error": "minutos no válidos"}, 400)
+    await arb.pausar(minutos)
+    return _json(arb.estado())
+
+
+async def reanudar(request):
+    arb = request.app[CLAVE]
+    await arb.reanudar()
+    return _json(arb.estado())
+
+
+def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None) -> web.Application:
+    app = web.Application()
+    app[CLAVE] = arbitro or Arbitro(ajustes)
+
+    async def ciclo(app):
+        await app[CLAVE].arrancar()
+        yield
+        await app[CLAVE].parar()
+
+    app.cleanup_ctx.append(ciclo)
+    app.add_routes([
+        web.post("/turno", pedir),
+        web.get("/turno/{id}", ver),
+        web.post("/turno/{id}/esperar", esperar),
+        web.post("/turno/{id}/renovar", renovar),
+        web.delete("/turno/{id}", soltar),
+        web.get("/estado", estado),
+        web.post("/pausa", pausar),
+        web.delete("/pausa", reanudar),
+    ])
+    return app

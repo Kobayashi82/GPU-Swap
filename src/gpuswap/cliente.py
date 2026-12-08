@@ -1,0 +1,138 @@
+"""Cliente de GPU Swap. Un solo archivo, sin dependencias: se puede copiar tal cual a cada programa.
+
+    from gpuswap_cliente import turno, Denegado
+
+    with turno("radio-slop", ["bonsai"], prioridad="fondo", segundos=100) as t:
+        for trozo in escribir_dialogo():
+            if t.cancelado():          # GPU Swap pide soltar la GPU: parar y repetir más tarde
+                break
+
+- Si GPU Swap no está en marcha, el bloque se ejecuta igual (t.sin_gpuswap es True) y nunca se cancela.
+- Si la GPU está bloqueada (juego o pausa) y la prioridad no puede esperar, lanza Denegado("juego"|"pausa").
+  Lo de fondo espera hasta que se pueda (o hasta `espera_max` segundos: entonces lanza Denegado("espera")).
+- Mientras dura el bloque, un hilo renueva el turno (escuchando: el aviso de corte llega al momento). Si GPU Swap
+  lo corta, t.cancelado() pasa a True y hay unos segundos (3) para salir del bloque; al salir se suelta solo.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+
+URL = "http://127.0.0.1:8095"
+
+
+class Denegado(Exception):
+    def __init__(self, motivo: str):
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+class Turno:
+    def __init__(self, datos: dict | None, url: str):
+        self.datos = datos or {}
+        self.id: str | None = self.datos.get("id")
+        self.sin_gpuswap = datos is None
+        self.motivo: str | None = None
+        self._url = url
+        self._cancelado = threading.Event()
+        self._fin = threading.Event()
+
+    def cancelado(self) -> bool:
+        return self._cancelado.is_set()
+
+    def esperar_cancelacion(self, segundos: float | None = None) -> bool:
+        return self._cancelado.wait(segundos)
+
+    def _renovar(self, escucha: float):
+        """Renueva escuchando (long-poll): GPU Swap contesta al momento si corta el turno."""
+        while not self._fin.is_set():
+            try:
+                d = _llamar(self._url, "POST", f"/turno/{self.id}/renovar", {"espera": escucha}, timeout=escucha + 10)
+                if d.get("cancelar"):
+                    self.motivo = d.get("motivo")
+                    self._cancelado.set()
+                    return
+            except urllib.error.HTTPError as e:  # 404/409/410: ya no es nuestro
+                if not self._fin.is_set():
+                    self.motivo = _leer(e).get("motivo") or f"HTTP {e.code}"
+                    self._cancelado.set()
+                return
+            except OSError:
+                self._fin.wait(2)  # GPU Swap caído un momento: se sigue, y se vuelve a intentar
+
+
+def _leer(e: urllib.error.HTTPError) -> dict:
+    try:
+        return json.loads(e.read() or b"{}")
+    except (ValueError, OSError):
+        return {}
+
+
+def _llamar(url: str, metodo: str, ruta: str, datos: dict | None = None, timeout: float = 30) -> dict:
+    cuerpo = json.dumps(datos).encode() if datos is not None else None
+    req = urllib.request.Request(url + ruta, cuerpo, method=metodo,
+                                 headers={"Content-Type": "application/json"} if cuerpo else {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        texto = r.read()
+        return json.loads(texto) if texto else {}
+
+
+def pedir(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos: float = 60, *,
+          url: str = URL, espera_max: float | None = None, aviso: bool = False) -> Turno:
+    """Pide turno y espera a tenerlo. Hay que soltarlo con soltar(t) (o usar `with turno(...)`)."""
+    limite = None if espera_max is None else time.monotonic() + espera_max
+    espera = 20.0 if limite is None else max(0.0, min(20.0, espera_max))
+    try:
+        d = _llamar(url, "POST", "/turno", {"cliente": cliente, "necesita": list(necesita), "prioridad": prioridad,
+                                            "segundos_estimados": segundos, "aviso": aviso, "espera": espera},
+                    timeout=espera + 10)
+    except urllib.error.HTTPError as e:
+        d = _leer(e)
+        if e.code == 409:
+            raise Denegado(d.get("denegado", "denegado")) from None
+        raise
+    except OSError:
+        return Turno(None, url)  # sin GPU Swap: adelante
+    while d.get("estado") == "esperando":
+        if limite is not None and time.monotonic() >= limite:
+            soltar(Turno(d, url))
+            raise Denegado("espera")
+        espera = 20.0 if limite is None else max(0.0, min(20.0, limite - time.monotonic()))
+        try:
+            d = _llamar(url, "POST", f"/turno/{d['id']}/esperar", {"espera": espera}, timeout=espera + 10)
+        except urllib.error.HTTPError as e:
+            d = _leer(e)
+            if e.code == 409:
+                raise Denegado(d.get("denegado", "denegado")) from None
+            raise Denegado(d.get("motivo") or d.get("estado") or f"HTTP {e.code}") from None
+        except OSError:
+            return Turno(None, url)  # GPU Swap se ha caído mientras esperábamos: adelante
+    t = Turno(d, url)
+    threading.Thread(target=t._renovar, args=(float(d.get("renovar_cada", 10)),), daemon=True,
+                     name=f"gpuswap-{t.id}").start()
+    return t
+
+
+def soltar(t: Turno):
+    t._fin.set()
+    if t.sin_gpuswap or not t.id:
+        return
+    try:
+        _llamar(t._url, "DELETE", f"/turno/{t.id}", timeout=5)
+    except OSError:
+        pass  # si no se puede avisar, caducará solo
+
+
+@contextmanager
+def turno(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos: float = 60, *,
+          url: str = URL, espera_max: float | None = None, aviso: bool = False):
+    t = pedir(cliente, necesita, prioridad, segundos, url=url, espera_max=espera_max, aviso=aviso)
+    try:
+        yield t
+    finally:
+        soltar(t)
