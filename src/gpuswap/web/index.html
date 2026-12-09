@@ -7,58 +7,137 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚦</text></svg>">
 <style>
   :root {
-    --fondo: #0f1115; --panel: #171a20; --borde: #262b33; --texto: #e6e8eb; --tenue: #8b929c;
-    --verde: #3fb950; --azul: #4493f8; --naranja: #f5a524; --rojo: #f85149; --morado: #a371f7;
+    color-scheme: dark;
+    --fondo: #0f1115; --panel: #171a20; --panel2: #1c2027; --borde: #262b33; --rejilla: #232831;
+    --texto: #e6e8eb; --tenue: #8b929c; --flojo: #5d646e;
+    /* estado (reservados: no se usan para series) */
+    --verde: #3fb950; --azul: #4493f8; --naranja: #f5a524; --rojo: #f85149;
+    /* series: paleta categórica oscura validada, en este orden */
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --s-windows: #4a515c; --s-otros: #333944;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 48px; }
-  header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  main { max-width: 1320px; margin: 0 auto; padding: 20px 20px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
   h1 { font-size: 22px; margin: 0; font-weight: 600; letter-spacing: .2px; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--tenue); margin: 0 0 12px; font-weight: 600; }
+  h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .8px; color: var(--tenue); margin: 0; font-weight: 600; }
+  .cab { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .cab .derecha { margin-left: auto; }
   .pastilla { padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 13px; background: var(--borde); }
   .pastilla.libre { background: #1b3a24; color: var(--verde); }
   .pastilla.ocupada { background: #172a45; color: var(--azul); }
   .pastilla.pausa { background: #3d2c0b; color: var(--naranja); }
-  .pastilla.juego { background: #42181a; color: var(--rojo); }
-  .pastilla.caido { background: #42181a; color: var(--rojo); }
+  .pastilla.juego, .pastilla.caido { background: #42181a; color: var(--rojo); }
   .derecha { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-  .rejilla { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 16px 18px; }
-  .ancho { grid-column: 1 / -1; }
+  .rejilla { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .c12 { grid-column: span 12; } .c8 { grid-column: span 8; } .c7 { grid-column: span 7; } .c6 { grid-column: span 6; }
+  .c5 { grid-column: span 5; } .c4 { grid-column: span 4; }
+  @media (max-width: 1000px) { .c8, .c7, .c6, .c5, .c4 { grid-column: span 12; } }
   button { background: #222731; color: var(--texto); border: 1px solid #323946; border-radius: 8px; padding: 6px 12px;
            font: inherit; cursor: pointer; }
   button:hover { background: #2b313d; }
   button.principal { background: #3d2c0b; border-color: #6b4c12; color: var(--naranja); }
   button.principal.reanudar { background: #1b3a24; border-color: #2c6a3c; color: var(--verde); }
-  button.pequeño { padding: 3px 9px; font-size: 12px; }
+  button.peq { padding: 2px 8px; font-size: 12px; border-radius: 6px; }
   .botones { display: flex; flex-wrap: wrap; gap: 8px; }
-  .barra { position: relative; height: 22px; border-radius: 6px; background: #20242c; overflow: hidden; margin: 6px 0 4px; }
-  .barra > span { position: absolute; top: 0; bottom: 0; }
-  .marca { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--naranja); }
-  .leyenda { display: flex; justify-content: space-between; color: var(--tenue); font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid #323946; border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 3px 10px; font-size: 12px; background: transparent; color: var(--tenue); }
+  .seg button.on { background: #2b313d; color: var(--texto); }
+
+  /* resumen */
+  .fichas { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-bottom: 14px; }
+  @media (max-width: 1000px) { .fichas { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 560px) { .fichas { grid-template-columns: repeat(2, 1fr); } }
+  .ficha { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px 10px; min-width: 0; }
+  .ficha .et { color: var(--tenue); font-size: 12px; }
+  .ficha .val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
+  .ficha .val small { font-size: 13px; color: var(--tenue); font-weight: 500; margin-left: 3px; }
+  .ficha svg { display: block; width: 100%; height: 30px; margin-top: 6px; }
+
+  /* barras y gráficas */
+  .barra { position: relative; height: 26px; margin: 4px 0 10px; }
+  .barra .fondo { position: absolute; inset: 0; border-radius: 6px; background: #20242c; }
+  .barra .tramo { position: absolute; top: 0; bottom: 0; }
+  .barra .tramo:first-of-type { border-radius: 6px 0 0 6px; }
+  .barra .marca { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--texto); opacity: .55; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--texto); }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .leyenda i, .muestra { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .leyenda b { font-weight: 500; color: var(--tenue); font-variant-numeric: tabular-nums; }
+  .grafica { position: relative; margin-top: 12px; }
+  .grafica svg { display: block; width: 100%; }
+  .grafica .eje { fill: var(--tenue); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .punta { position: absolute; pointer-events: none; background: #0f1218f2; border: 1px solid #323946; border-radius: 8px;
+           padding: 8px 10px; font-size: 12px; min-width: 170px; z-index: 5; display: none; box-shadow: 0 6px 18px #0008; }
+  .punta .h { color: var(--tenue); margin-bottom: 4px; }
+  .punta .f { display: flex; align-items: center; gap: 7px; }
+  .punta .f span:nth-child(2) { flex: 1; }
+  .punta .f span:last-child { font-variant-numeric: tabular-nums; }
+  .punta .tot { border-top: 1px solid #323946; margin-top: 4px; padding-top: 4px; }
+  .resumen { color: var(--tenue); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .resumen strong { color: var(--texto); font-weight: 600; }
+
+  /* tablas */
   table { width: 100%; border-collapse: collapse; }
   td, th { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--borde); vertical-align: top; }
   th { color: var(--tenue); font-weight: 500; font-size: 12px; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 10px; }
   tr:last-child td { border-bottom: 0; }
   .vacio { color: var(--tenue); font-style: italic; padding: 4px 0; }
-  .etiqueta { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 12px; background: #232832; margin-right: 4px; }
+  .etiqueta { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 12px; background: #232832; margin-right: 4px; color: var(--texto); }
+  .nota { color: var(--tenue); font-size: 12px; margin-top: 4px; }
   .p-inmediata { color: var(--rojo); } .p-rapida { color: var(--naranja); } .p-fondo { color: var(--tenue); }
-  .hist { max-height: 340px; overflow: auto; }
-  .hist td:first-child { color: var(--tenue); white-space: nowrap; width: 70px; font-variant-numeric: tabular-nums; }
-  .ev-cancela, .ev-cortado, .ev-descarga { color: var(--naranja); }
-  .ev-juego, .ev-denegado { color: var(--rojo); }
-  .ev-concede { color: var(--verde); }
-  .ev-pausa { color: var(--naranja); } .ev-reanuda, .ev-fin_juego { color: var(--verde); }
-  details summary { cursor: pointer; color: var(--tenue); font-weight: 600; text-transform: uppercase; font-size: 13px; letter-spacing: .8px; }
+  tr.grupo { cursor: pointer; }
+  tr.grupo:hover td { background: var(--panel2); }
+  tr.grupo td:first-child { padding-left: 4px; }
+  tr.sub td { font-size: 12.5px; color: var(--tenue); border-bottom-color: #1f232a; }
+  tr.sub td:first-child { padding-left: 30px; }
+  .flecha { display: inline-block; width: 14px; color: var(--flojo); }
+  .cmd { font-family: Consolas, monospace; font-size: 11.5px; color: var(--flojo); word-break: break-all; }
+  /* barras de desplazamiento: finas y oscuras (Chromium/Edge con ::-webkit-*, Firefox con scrollbar-color) */
+  ::-webkit-scrollbar { width: 11px; height: 11px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a3039; border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: #3b4350; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  @supports (-moz-appearance: none) { * { scrollbar-width: thin; scrollbar-color: #2f3640 transparent; } }
+  html { scrollbar-gutter: stable; }
+
+  /* historial */
+  .hist { max-height: 520px; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+  .dia { position: sticky; top: 0; z-index: 2; background: var(--panel); color: var(--tenue); font-size: 12px; font-weight: 600;
+         text-transform: uppercase; letter-spacing: .6px; padding: 8px 0 6px; border-bottom: 1px solid var(--borde); }
+  .ev { display: grid; grid-template-columns: 74px 118px minmax(140px, 1.1fr) minmax(160px, 2fr) 92px 110px; gap: 10px;
+        align-items: start; padding: 7px 4px; border-bottom: 1px solid #1f232a; font-size: 13px; border-radius: 6px; }
+  .ev:hover { background: var(--panel2); }
+  .ev.abre { cursor: pointer; }
+  .ev .h { color: var(--tenue); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ev .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--tenue); white-space: nowrap; }
+  .ev .num b { color: var(--texto); font-weight: 500; }
+  .ev .quien { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .ev .quien span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev .que { color: var(--texto); min-width: 0; }
+  .ev .que .nota { margin-top: 2px; }
+  .ev.hijo { font-size: 12.5px; padding-left: 22px; background: #14171c; border-radius: 0; }
+  .ev.sistema .que { color: var(--tenue); }
+  .chapa { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .chapa::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .r-terminado { color: var(--tenue); } .r-activo { color: var(--azul); } .r-esperando, .r-avisando { color: var(--tenue); }
+  .r-cortado, .r-caducado, .r-descarga, .r-pausa { color: var(--naranja); } .r-denegado, .r-juego { color: var(--rojo); }
+  .r-reanuda, .r-fin_juego { color: var(--verde); } .r-arranque { color: var(--azul); }
+  .veces { display: inline-block; font-size: 11.5px; color: var(--tenue); background: #232832; border-radius: 5px; padding: 0 6px; margin-left: 6px; }
+  @media (max-width: 800px) { .ev { grid-template-columns: 60px 1fr 1fr; } .ev .num, .ev .vacia { display: none; } }
+  details summary { cursor: pointer; color: var(--tenue); font-weight: 600; text-transform: uppercase; font-size: 12.5px; letter-spacing: .8px; }
   .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; margin-top: 14px; }
   label { display: flex; flex-direction: column; gap: 4px; color: var(--tenue); font-size: 12px; }
   input, select, textarea { background: #0f1218; color: var(--texto); border: 1px solid #323946; border-radius: 7px; padding: 6px 8px; font: inherit; }
   textarea { min-height: 84px; resize: vertical; font-size: 12px; }
   label.casilla { flex-direction: row; align-items: center; gap: 8px; color: var(--texto); font-size: 14px; }
-  .nota { color: var(--tenue); font-size: 12px; margin-top: 6px; }
   .ok { color: var(--verde); } .error { color: var(--rojo); }
-  @media (max-width: 760px) { .rejilla { grid-template-columns: 1fr; } }
+  .medido { color: var(--texto); } .sin-medir { color: var(--tenue); font-style: italic; }
+  .picos { color: var(--flojo); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -66,23 +145,42 @@
   <header>
     <h1>🚦 GPU Swap</h1>
     <span id="estado" class="pastilla">…</span>
+    <span id="gpu-nombre" class="resumen"></span>
     <div class="derecha">
       <select id="idioma" aria-label="Idioma"><option value="es">Español</option><option value="en">English</option></select>
     </div>
   </header>
 
+  <div class="fichas" id="fichas"></div>
+
   <div class="rejilla">
-    <section class="panel">
-      <h2 data-t="vram">VRAM</h2>
-      <div class="barra" id="barra"></div>
-      <div class="leyenda"><span id="vram-texto">…</span><span id="presupuesto"></span></div>
-      <table style="margin-top:12px"><thead><tr><th data-t="cargado">Cargado</th><th>MiB</th><th data-t="sin_usar">Sin usar</th></tr></thead>
-        <tbody id="cargados"></tbody></table>
-      <div class="botones" style="margin-top:12px"><button id="liberar" data-t="liberar">Descargar lo que no se usa</button></div>
+    <section class="panel c12">
+      <div class="cab">
+        <h2 data-t="vram">VRAM</h2>
+        <span class="resumen" id="vram-resumen"></span>
+        <div class="derecha">
+          <div class="seg" data-rango></div>
+          <button class="peq" id="liberar" data-t="liberar">Descargar lo que no se usa</button>
+        </div>
+      </div>
+      <div class="barra" id="vram-barra"></div>
+      <div class="leyenda" id="vram-leyenda"></div>
+      <div class="grafica" id="vram-grafica"></div>
     </section>
 
-    <section class="panel">
-      <h2 data-t="interruptor">Interruptor</h2>
+    <section class="panel c12">
+      <div class="cab">
+        <h2 data-t="ram">RAM</h2>
+        <span class="resumen" id="ram-resumen"></span>
+        <div class="derecha"><div class="seg" data-rango></div></div>
+      </div>
+      <div class="barra" id="ram-barra"></div>
+      <div class="leyenda" id="ram-leyenda"></div>
+      <div class="grafica" id="ram-grafica"></div>
+    </section>
+
+    <section class="panel c5">
+      <div class="cab"><h2 data-t="interruptor">Interruptor</h2></div>
       <p id="bloqueo-texto" style="margin:0 0 12px"></p>
       <div class="botones">
         <button id="alternar" class="principal">…</button>
@@ -90,22 +188,47 @@
         <button data-min="60" data-t="p60">1 hora</button>
         <button data-min="120" data-t="p120">2 horas</button>
       </div>
-      <p class="nota" data-t="nota_pausa">La pausa corta lo que esté en marcha y descarga los modelos de los programas: deja la gráfica para ComfyUI, ACE-Step a mano o lo que quieras.</p>
+      <p class="nota" data-t="nota_pausa"></p>
       <p class="nota" id="delante"></p>
     </section>
 
-    <section class="panel ancho">
-      <h2 data-t="turnos">Turnos</h2>
+    <section class="panel c7">
+      <div class="cab"><h2 data-t="turnos">Turnos</h2></div>
       <table><thead><tr><th data-t="programa">Programa</th><th data-t="necesita">Necesita</th><th data-t="prioridad">Prioridad</th><th data-t="estado">Estado</th><th data-t="tiempo">Tiempo</th></tr></thead>
         <tbody id="turnos"></tbody></table>
     </section>
 
-    <section class="panel ancho">
-      <h2 data-t="historial">Historial</h2>
-      <div class="hist"><table><tbody id="historial"></tbody></table></div>
+    <section class="panel c12">
+      <div class="cab">
+        <h2 data-t="programas">Programas</h2>
+        <span class="resumen" data-t="programas_nota"></span>
+        <div class="derecha"><div class="seg" id="orden"></div><label class="casilla" style="font-size:12.5px"><input type="checkbox" id="todos"> <span data-t="todos"></span></label></div>
+      </div>
+      <table>
+        <thead><tr><th data-t="programa">Programa</th><th data-t="recurso">Recurso</th><th class="n">VRAM</th><th class="n" data-t="compartida" id="th-compartida">Compartida</th><th class="n">RAM</th><th class="n">CPU</th><th class="n">GPU</th></tr></thead>
+        <tbody id="programas"></tbody>
+      </table>
     </section>
 
-    <section class="panel ancho">
+    <section class="panel c12">
+      <div class="cab">
+        <h2 data-t="historial">Historial</h2>
+        <span class="resumen" id="hist-resumen"></span>
+        <div class="derecha"><select id="hist-cliente" aria-label="Programa"></select><div class="seg" id="filtro"></div></div>
+      </div>
+      <div class="hist" id="historial"></div>
+    </section>
+
+    <section class="panel c12">
+      <div class="cab"><h2 data-t="tamaños">Tamaño de cada recurso</h2></div>
+      <p class="nota" style="margin:0 0 10px" data-t="tamaños_nota"></p>
+      <table>
+        <thead><tr><th data-t="recurso">Recurso</th><th data-t="estado">Estado</th><th class="n" data-t="medido">Medido</th><th data-t="ultimas">Últimas cargas</th><th class="n" data-t="ajuste">Inicial</th><th></th></tr></thead>
+        <tbody id="tamaños"></tbody>
+      </table>
+    </section>
+
+    <section class="panel c12">
       <details id="ajustes-panel">
         <summary data-t="ajustes">Ajustes</summary>
         <div class="campos" id="campos"></div>
@@ -119,20 +242,38 @@
 const T = {
   es: {
     libre: "libre", ocupada: "en uso", pausa: "en pausa", juego: "juego", caido: "sin conexión",
-    vram: "VRAM", cargado: "Cargado", sin_usar: "Sin usar", liberar: "Descargar lo que no se usa", interruptor: "Interruptor",
+    vram: "VRAM", ram: "RAM", liberar: "Descargar lo que no se usa", interruptor: "Interruptor",
     pausar: "Pausar", reanudar: "Reanudar", p30: "30 min", p60: "1 hora", p120: "2 horas",
     nota_pausa: "La pausa corta lo que esté en marcha y descarga los modelos de los programas: deja la gráfica para ComfyUI, ACE-Step a mano o lo que quieras.",
     turnos: "Turnos", programa: "Programa", necesita: "Necesita", prioridad: "Prioridad", estado: "Estado", tiempo: "Tiempo",
     historial: "Historial", ajustes: "Ajustes", guardar: "Guardar", guardado: "Guardado", nada: "Nadie usa la GPU",
-    nada_cargado: "Nada cargado", libre_t: "La GPU está libre: los programas piden turno cuando la necesitan.",
+    libre_t: "La GPU está libre: los programas piden turno cuando la necesitan.",
     pausa_t: "En pausa: nadie usa la GPU hasta que la reanudes.", pausa_hasta: "En pausa hasta las {h}.",
     juego_t: "Hay un juego delante ({q}): nadie usa la GPU hasta que acabe (y {s} s más).",
-    ocupada_t: "{q} la está usando.", usado: "usada {u} de {t} MiB", presupuesto: "reparte {p} MiB",
+    ocupada_t: "{q} la está usando.",
     delante: "Delante: {q}{c} · sin tocar nada: {s}", completa: " (pantalla completa)",
     inmediata: "inmediata", rapida: "rápida", fondo: "fondo",
     e_activo: "trabajando", e_cancelando: "cortando…", e_esperando: "en cola ({p}º)", e_avisando: "avisando en pantalla",
     lleva: "lleva {s}", espera: "pide {s}",
-    ev: { pide: "{c} pide {r}", concede: "{c} entra con {r}", terminado: "{c} suelta {r}", caducado: "{c}: caducado ({m})",
+    ventilador: "ventilador {v}%", compartida_th: "RAM que la gráfica usa como VRAM (Strata deja ahí parte del modelo a propósito)",
+    f_vram: "VRAM", f_ram: "RAM", f_uso: "Uso de la GPU", f_temp: "Temperatura", f_w: "Consumo", f_cpu: "CPU",
+    de: "de {t}", reparto: "reparto", reparte: "reparte {p}", turnos_usan: "los turnos activos cuentan {u}",
+    compartida_t: "{s} de RAM usada como VRAM", swap: "archivo de paginación {u} de {t}",
+    windows: "Windows", driver: "Controlador y reservas", kernel: "Núcleo y caché de Windows", otros: "Otros",
+    sin_datos: "Midiendo…", sin_medidor: "El medidor no está en marcha.", total: "Total",
+    programas: "Programas", programas_nota: "medido de verdad, cada 2 s · pulsa uno para ver sus procesos",
+    recurso: "Recurso", compartida: "Compartida", todos: "Todos", procesos: "{n} procesos", orden_vram: "VRAM", orden_ram: "RAM", orden_cpu: "CPU",
+    tamaños: "Tamaño de cada recurso",
+    tamaños_nota: "Lo que el reparto cuenta por cada recurso: el pico más alto de sus últimas 5 cargas, medido. Hasta la primera medida se usa el inicial de los ajustes.",
+    medido: "Medido", ultimas: "Últimas cargas", ajuste: "Inicial", olvidar: "Olvidar", olvidar_t: "Olvidar lo medido de {r}",
+    cargado_ahora: "cargado", midiendo: "midiendo: {m}", sin_cargar: "—", sin_medir: "sin medir",
+    filtro_todo: "Todo", filtro_turnos: "Turnos", filtro_descargas: "Descargas", filtro_bloqueos: "Bloqueos",
+    res_terminado: "terminado", res_activo: "en marcha", res_esperando: "en cola", res_avisando: "avisando", res_cortado: "cortado",
+    res_caducado: "caducado", res_denegado: "sin turno", res_descarga: "descarga", res_pausa: "pausa", res_reanuda: "reanudado",
+    res_juego: "juego", res_fin_juego: "fin del juego", res_arranque: "arranque", res_aviso_fallido: "aviso fallido",
+    esperando_c: "de espera", max_c: "espera máx.", en_total: "en total", n_turnos: "{n} turnos", todos_programas: "Todos los programas",
+    hist_resumen: "última hora: {n} turnos · {c} cortes · {d} descargas", hoy: "Hoy", ayer: "Ayer", hist_vacio: "Nada todavía",
+    ev: { arranque: "GPU Swap arranca", pide: "{c} pide {r}", concede: "{c} entra con {r}", terminado: "{c} suelta {r}", caducado: "{c}: caducado ({m})",
           cancela: "{c}: se le corta ({m})", cortado: "{c}: cortado ({m})", denegado: "{c}: sin turno ({m})",
           descarga: "descargado {r}{c2} ({m})", pausa: "pausa{m2}", reanuda: "reanudado", juego: "juego delante ({m})",
           fin_juego: "se acabó el juego", aviso: "{c}: aviso en pantalla", aviso_fallido: "aviso fallido ({m})" },
@@ -142,24 +283,42 @@ const T = {
          juego_entrar_s: "Segundos con el juego delante para bloquear", juego_salir_s: "Segundos sin juego para desbloquear",
          aviso_s: "Cuenta atrás del aviso (s)", aviso_presencia_s: "Hay alguien delante si ha tocado algo en (s)",
          aviso_tras_min: "No avisar si el programa usó la GPU hace menos de (min)", aviso_posponer_min: "Posponer (min)",
-         recurso: "{r} (MiB)" },
+         recurso: "{r}: tamaño inicial, hasta medirlo (MiB)" },
   },
   en: {
     libre: "free", ocupada: "in use", pausa: "paused", juego: "game", caido: "offline",
-    vram: "VRAM", cargado: "Loaded", sin_usar: "Idle for", liberar: "Unload what isn't used", interruptor: "Switch",
+    vram: "VRAM", ram: "RAM", liberar: "Unload what isn't used", interruptor: "Switch",
     pausar: "Pause", reanudar: "Resume", p30: "30 min", p60: "1 hour", p120: "2 hours",
     nota_pausa: "Pausing cuts whatever is running and unloads the programs' models: the GPU is yours for ComfyUI, ACE-Step by hand or anything else.",
     turnos: "Turns", programa: "Program", necesita: "Needs", prioridad: "Priority", estado: "State", tiempo: "Time",
     historial: "History", ajustes: "Settings", guardar: "Save", guardado: "Saved", nada: "Nobody is using the GPU",
-    nada_cargado: "Nothing loaded", libre_t: "The GPU is free: programs ask for a turn when they need it.",
+    libre_t: "The GPU is free: programs ask for a turn when they need it.",
     pausa_t: "Paused: nobody uses the GPU until you resume.", pausa_hasta: "Paused until {h}.",
     juego_t: "A game is in front ({q}): nobody uses the GPU until it ends (plus {s} s).",
-    ocupada_t: "{q} is using it.", usado: "{u} of {t} MiB used", presupuesto: "shares {p} MiB",
+    ocupada_t: "{q} is using it.",
     delante: "In front: {q}{c} · idle: {s}", completa: " (full screen)",
     inmediata: "immediate", rapida: "quick", fondo: "background",
     e_activo: "working", e_cancelando: "cutting…", e_esperando: "queued (#{p})", e_avisando: "showing a notice",
     lleva: "for {s}", espera: "asks {s}",
-    ev: { pide: "{c} asks for {r}", concede: "{c} gets {r}", terminado: "{c} releases {r}", caducado: "{c}: expired ({m})",
+    ventilador: "fan {v}%", compartida_th: "RAM the GPU uses as VRAM (Strata keeps part of the model there on purpose)",
+    f_vram: "VRAM", f_ram: "RAM", f_uso: "GPU load", f_temp: "Temperature", f_w: "Power", f_cpu: "CPU",
+    de: "of {t}", reparto: "share", reparte: "shares {p}", turnos_usan: "active turns count {u}",
+    compartida_t: "{s} of RAM used as VRAM", swap: "page file {u} of {t}",
+    windows: "Windows", driver: "Driver and reserved", kernel: "Windows kernel and cache", otros: "Others",
+    sin_datos: "Measuring…", sin_medidor: "The meter is not running.", total: "Total",
+    programas: "Programs", programas_nota: "really measured, every 2 s · click one to see its processes",
+    recurso: "Resource", compartida: "Shared", todos: "All", procesos: "{n} processes", orden_vram: "VRAM", orden_ram: "RAM", orden_cpu: "CPU",
+    tamaños: "Size of each resource",
+    tamaños_nota: "What the sharing counts for each resource: the highest peak of its last 5 loads, measured. Until the first measurement, the initial size from the settings is used.",
+    medido: "Measured", ultimas: "Last loads", ajuste: "Initial", olvidar: "Forget", olvidar_t: "Forget what was measured for {r}",
+    cargado_ahora: "loaded", midiendo: "measuring: {m}", sin_cargar: "—", sin_medir: "not measured",
+    filtro_todo: "All", filtro_turnos: "Turns", filtro_descargas: "Unloads", filtro_bloqueos: "Blocks",
+    res_terminado: "done", res_activo: "running", res_esperando: "queued", res_avisando: "notifying", res_cortado: "cut",
+    res_caducado: "expired", res_denegado: "denied", res_descarga: "unload", res_pausa: "pause", res_reanuda: "resumed",
+    res_juego: "game", res_fin_juego: "game ended", res_arranque: "start", res_aviso_fallido: "notice failed",
+    esperando_c: "waiting", max_c: "max wait", en_total: "in total", n_turnos: "{n} turns", todos_programas: "All programs",
+    hist_resumen: "last hour: {n} turns · {c} cuts · {d} unloads", hoy: "Today", ayer: "Yesterday", hist_vacio: "Nothing yet",
+    ev: { arranque: "GPU Swap starts", pide: "{c} asks for {r}", concede: "{c} gets {r}", terminado: "{c} releases {r}", caducado: "{c}: expired ({m})",
           cancela: "{c}: being cut ({m})", cortado: "{c}: cut ({m})", denegado: "{c}: no turn ({m})",
           descarga: "unloaded {r}{c2} ({m})", pausa: "paused{m2}", reanuda: "resumed", juego: "game in front ({m})",
           fin_juego: "the game ended", aviso: "{c}: on-screen notice", aviso_fallido: "notice failed ({m})" },
@@ -168,20 +327,30 @@ const T = {
          juego_entrar_s: "Seconds with the game in front to block", juego_salir_s: "Seconds without a game to unblock",
          aviso_s: "Notice countdown (s)", aviso_presencia_s: "Someone is in front if they touched something in (s)",
          aviso_tras_min: "Don't notify if the program used the GPU less than (min) ago", aviso_posponer_min: "Snooze (min)",
-         recurso: "{r} (MiB)" },
+         recurso: "{r}: initial size, until measured (MiB)" },
   },
 };
-const NOMBRES = { anyone: "Anyone", echo: "Echo", "radio-slop": "Radio Slop", medicion: "medición" };
-const COLOR_RECURSO = { bonsai: "var(--azul)", qwen4: "#58a6ff", libra: "var(--morado)", acestep: "var(--naranja)", comfyui: "var(--verde)", letras: "#d29922" };
+const CLIENTES = { anyone: "Anyone", echo: "Echo", "radio-slop": "Radio Slop", medicion: "medición" };
+const RECURSOS = { qwen4: "Qwen4 35B A3B", bonsai: "Bonsai", libra: "Libra", acestep: "ACE-Step", comfyui: "ComfyUI", letras: "Letras" };
+const EV_FILTRO = { turnos: ["pide", "concede", "terminado", "caducado", "cancela", "cortado", "denegado", "aviso", "aviso_fallido"],
+                    descargas: ["descarga"], bloqueos: ["pausa", "reanuda", "juego", "fin_juego"] };
+const GRISES = new Set(["windows", "driver", "kernel"]);
+const RANGOS = [600, 1800, 3600];
+
 let idioma = localStorage.getItem("gpuswapIdioma") || null, ultimo = null, ajustes = null;
+let puntos = [], nombresHist = {}, rango = Number(localStorage.getItem("gpuswapRango")) || 1800;
+let orden = localStorage.getItem("gpuswapOrden") || "vram", filtro = "todo";
+const abiertos = new Set(JSON.parse(localStorage.getItem("gpuswapAbiertos") || "[]"));
 
 const $ = (id) => document.getElementById(id);
 const t = (k) => (T[idioma] || T.es)[k] ?? k;
 const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const nombre = (c) => NOMBRES[c] || c || "";
+const cliente = (c) => CLIENTES[c] || c || "";
 const dur = (s) => s == null ? "" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
 const hora = (ts) => new Date(ts * 1000).toLocaleTimeString(idioma === "en" ? "en-GB" : "es-ES");
+const num = (x, d = 0) => (x ?? 0).toLocaleString(idioma === "en" ? "en-GB" : "es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const gb = (mib, d) => mib == null ? "—" : mib >= 1024 || d != null ? `${num(mib / 1024, d ?? (mib >= 10240 ? 1 : 2))} GB` : `${num(mib)} MB`;
 
 async function api(metodo, ruta, cuerpo) {
   const r = await fetch(ruta, { method: metodo, headers: cuerpo ? { "Content-Type": "application/json" } : {}, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
@@ -191,12 +360,68 @@ async function api(metodo, ruta, cuerpo) {
   return d;
 }
 
+// ---------- colores: cada programa conserva el suyo (por orden de aparición, en el orden fijo de la paleta) ----------
+const FIJOS = { "modelo:comfyui": 4, "prog:radio slop": 2, "prog:echo": 3, "prog:anyone": 5 };
+let colores = JSON.parse(localStorage.getItem("gpuswapColores") || "{}");  // id -> {s: hueco 1-8, v: visto}
+function serieDe(id) {
+  if (GRISES.has(id)) return "windows";
+  if (id === "otros") return "otros";
+  if (id.startsWith("modelo:") && id !== "modelo:comfyui") return "modelo:llm";  // Qwen4/Bonsai: un mismo color
+  return id;
+}
+function hueco(id) {
+  id = serieDe(id);
+  if (id === "windows" || id === "otros") return null;
+  const ahora = Date.now();
+  if (colores[id]) { colores[id].v = ahora; return colores[id].s; }
+  const usados = new Set(Object.values(colores).map((c) => c.s));
+  let s = id === "modelo:llm" ? 1 : FIJOS[id];
+  // Los huecos 1-5 son de los modelos y los programas de IA; el resto toma 6-8 y, si no, uno reservado aún sin dueño.
+  const reservados = [5, 4, 3, 2].filter((x) => !Object.keys(colores).some((k) => FIJOS[k] === x));
+  if (!s || usados.has(s)) s = [6, 7, 8, ...reservados].find((x) => !usados.has(x));
+  if (!s) {  // los 8 en uso: se recicla el que lleve más tiempo sin verse (más de una hora)
+    const viejo = Object.entries(colores).filter(([, c]) => ahora - c.v > 3600e3).sort((a, b) => a[1].v - b[1].v)[0];
+    if (!viejo) return null;
+    s = viejo[1].s; delete colores[viejo[0]];
+  }
+  colores[id] = { s, v: ahora };
+  localStorage.setItem("gpuswapColores", JSON.stringify(colores));
+  return s;
+}
+const color = (id) => { const s = serieDe(id); if (s === "windows") return "var(--s-windows)"; const h = s === "otros" ? null : hueco(id); return h ? `var(--s${h})` : "var(--s-otros)"; };
+
+function nombreGrupo(g) {
+  if (GRISES.has(g.id)) return t(g.id);
+  if (g.id === "otros") return t("otros");
+  if (g.tipo === "modelo" && g.recurso && RECURSOS[g.recurso] && g.id !== "modelo:comfyui") return RECURSOS[g.recurso];
+  return g.nombre;
+}
+function nombreSerie(id) {
+  if (id === "windows") return t("windows");
+  if (id === "otros") return t("otros");
+  if (id === "modelo:llm") {
+    const n = nombresHist[Object.keys(nombresHist).find((k) => k.startsWith("modelo:") && k !== "modelo:comfyui")] || "";
+    return /qwen4/i.test(n) ? RECURSOS.qwen4 : n || "LLM";
+  }
+  if (id === "modelo:comfyui") return "ComfyUI";
+  return nombresHist[id] || id.replace(/^(prog|app):/, "");
+}
+
+// ---------- textos ----------
 function textos() {
   document.documentElement.lang = idioma;
   $("idioma").value = idioma;
   document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll("[data-rango]").forEach((el) => {
+    el.innerHTML = RANGOS.map((r) => `<button data-r="${r}" class="${r === rango ? "on" : ""}">${r < 3600 ? r / 60 + " min" : "1 h"}</button>`).join("");
+  });
+  $("orden").innerHTML = ["vram", "ram", "cpu"].map((o) => `<button data-o="${o}" class="${o === orden ? "on" : ""}">${t("orden_" + o)}</button>`).join("");
+  $("filtro").innerHTML = ["todo", "turnos", "descargas", "bloqueos"].map((f) => `<button data-f="${f}" class="${f === filtro ? "on" : ""}">${t("filtro_" + f)}</button>`).join("");
+  $("th-compartida").title = t("compartida_th");
   if (ajustes) pintarAjustes();
   if (ultimo) pintar(ultimo);
+  graficas();
+  pintarHistorial();
 }
 
 function clase(d) {
@@ -205,30 +430,181 @@ function clase(d) {
   return d.activos.length ? "ocupada" : "libre";
 }
 
+// ---------- fichas de arriba (con su línea de los últimos minutos) ----------
+function linea(campo, max) {
+  const ps = puntos.filter((p) => p[campo] != null && p.t >= (puntos.at(-1)?.t ?? 0) - 600);
+  if (ps.length < 2) return "";
+  const t0 = ps[0].t, t1 = ps.at(-1).t, W = 200, H = 30;
+  const tope = max ?? Math.max(1, ...ps.map((p) => p[campo]));
+  const xy = ps.map((p) => [(p.t - t0) / Math.max(1, t1 - t0) * (W - 6) + 1, H - 3 - Math.min(1, p[campo] / tope) * (H - 6)]);
+  const ult = xy.at(-1);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${xy.map((p) => p.join(",")).join(" ")}" fill="none" stroke="var(--tenue)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><circle cx="${ult[0]}" cy="${ult[1]}" r="2.5" fill="var(--s1)"/></svg>`;
+}
+
+function fichas(m) {
+  const g = m?.gpu || {}, r = m?.ram || {};
+  const f = (et, val, uni, sub, campo, max) => `<div class="ficha"><div class="et">${esc(et)}</div><div class="val">${val}<small>${esc(uni)}</small></div>${sub ? `<div class="nota" style="margin:0">${sub}</div>` : ""}${linea(campo, max)}</div>`;
+  $("fichas").innerHTML = [
+    f(t("f_vram"), num((g.usada ?? 0) / 1024, 1), "GB", fmt(t("de"), { t: gb(g.total, 1) }), "v", g.total),
+    f(t("f_ram"), num((r.usada ?? 0) / 1024, 1), "GB", fmt(t("de"), { t: gb(r.total, 0) }), "r", r.total),
+    f(t("f_uso"), num(g.uso), "%", g.reloj ? `${num(g.reloj)} MHz` : "", "u", 100),
+    f(t("f_temp"), num(g.temp), "°C", g.ventilador != null ? fmt(t("ventilador"), { v: g.ventilador }) : "", "c", 90),
+    f(t("f_w"), num(g.w), "W", g.w_max ? fmt(t("de"), { t: num(g.w_max) + " W" }) : "", "w", g.w_max),
+    f(t("f_cpu"), num(r.cpu), "%", "", "k", 100),
+  ].join("");
+}
+
+// ---------- barra de ahora (por programa) ----------
+function barra(el, leyendaEl, grupos, campo, total, marca) {
+  const s = agrupar(grupos.map((g) => ({ id: g.id, v: g[campo], nombre: nombreGrupo(g) })), campo === "vram" ? 32 : 256);
+  let x = 0, html = `<div class="fondo"></div>`;
+  for (const it of s) {
+    const w = it.v / total * 100;
+    if (w <= 0) continue;
+    html += `<div class="tramo" style="left:calc(${x}% + ${x ? 1 : 0}px);width:calc(${Math.min(w, 100 - x)}% - ${x ? 2 : 1}px);background:${color(it.id)}" title="${esc(it.nombre)}: ${gb(it.v)}"></div>`;
+    x += w;
+    if (x >= 100) break;
+  }
+  if (marca) html += `<div class="marca" style="left:${Math.min(99.6, marca / total * 100)}%" title="${esc(t("reparto"))}"></div>`;
+  el.innerHTML = html;
+  leyendaEl.innerHTML = s.filter((it) => it.v > 0).map((it) => `<span><i style="background:${color(it.id)}"></i>${esc(it.nombre)} <b>${gb(it.v)}</b></span>`).join("");
+}
+
+// Lo pequeño, junto en «Otros»; lo de Windows, junto en una sola serie gris. Orden: modelos y programas primero.
+function agrupar(items, minimo) {
+  const fuera = [], porSerie = {};
+  for (const it of items) {
+    const sid = serieDe(it.id);
+    const clave = sid === "windows" ? "windows" : it.v >= minimo ? it.id : "otros";
+    if (!porSerie[clave]) { porSerie[clave] = { id: clave, v: 0, nombre: clave === "windows" ? t("windows") : clave === "otros" ? t("otros") : it.nombre }; fuera.push(porSerie[clave]); }
+    porSerie[clave].v += it.v;
+  }
+  const peso = (x) => x.id === "windows" ? 2 : x.id === "otros" ? 1 : 0;
+  return fuera.sort((a, b) => peso(a) - peso(b) || b.v - a.v);
+}
+
+// ---------- gráfica apilada de la última media hora (o lo elegido) ----------
+function grafica(el, campo, total, marca) {
+  const ahora = puntos.at(-1)?.t;
+  if (!ahora) { el.innerHTML = `<div class="nota">${esc(ultimo && !ultimo.medidor ? t("sin_medidor") : t("sin_datos"))}</div>`; return; }
+  const ps = puntos.filter((p) => p.t >= ahora - rango);
+  // Series: la suma por serie, solo las que pasan del mínimo en algún momento; el resto, a «otros».
+  const minimo = campo === "gv" ? 64 : 512, maxPor = {};
+  for (const p of ps) for (const [id, v] of Object.entries(p[campo] || {})) { const s = serieDe(id); maxPor[s] = Math.max(maxPor[s] || 0, v); }
+  const ids = Object.keys(maxPor).filter((s) => s !== "windows" && s !== "otros" && maxPor[s] >= minimo).sort((a, b) => maxPor[b] - maxPor[a]).slice(0, 7);
+  const series = ["windows", ...ids.reverse(), "otros"];  // Windows abajo, lo grande encima de él, otros arriba
+  const filas = ps.map((p) => {
+    const v = Object.fromEntries(series.map((s) => [s, 0]));
+    for (const [id, x] of Object.entries(p[campo] || {})) { const s = serieDe(id); v[series.includes(s) ? s : "otros"] += x; }
+    return { t: p.t, v };
+  });
+  const W = Math.max(300, el.clientWidth), H = 170, I = 44, D = 8, A = 8, B = 20;
+  const x = (tt) => I + (tt - (ahora - rango)) / rango * (W - I - D), y = (v) => A + (1 - Math.min(1, v / total)) * (H - A - B);
+  let svg = "";
+  const paso = total > 32768 ? 16384 : total > 16384 ? 8192 : 4096;
+  total = Math.ceil(total / paso) * paso;
+  for (let v = 0; v <= total; v += paso) {
+    svg += `<line x1="${I}" x2="${W - D}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rejilla)" stroke-width="1"/><text class="eje" x="${I - 6}" y="${y(v) + 4}" text-anchor="end">${v / 1024} GB</text>`;
+  }
+  for (let k = 0; k <= 3; k++) {
+    const tt = ahora - rango + rango * k / 3;
+    svg += `<text class="eje" x="${x(tt)}" y="${H - 4}" text-anchor="${k === 0 ? "start" : k === 3 ? "end" : "middle"}">${hora(tt).slice(0, 5)}</text>`;
+  }
+  // Áreas apiladas; un hueco entre series (trazo del color del panel)
+  const base = filas.map(() => 0);
+  for (const s of series) {
+    const arriba = filas.map((f, i) => base[i] + f.v[s]);
+    if (arriba.every((v, i) => v === base[i])) continue;
+    let d = "";
+    filas.forEach((f, i) => { d += `${i ? "L" : "M"}${x(f.t).toFixed(1)},${y(arriba[i]).toFixed(1)}`; });
+    for (let i = filas.length - 1; i >= 0; i--) d += `L${x(filas[i].t).toFixed(1)},${y(base[i]).toFixed(1)}`;
+    svg += `<path d="${d}Z" fill="${color(s === "windows" ? "windows" : s)}" fill-opacity=".85" stroke="var(--panel)" stroke-width="1" stroke-linejoin="round"/>`;
+    filas.forEach((f, i) => { base[i] = arriba[i]; });
+  }
+  if (marca) svg += `<line x1="${I}" x2="${W - D}" y1="${y(marca)}" y2="${y(marca)}" stroke="var(--texto)" stroke-opacity=".55" stroke-width="1"/><text class="eje" x="${W - D - 4}" y="${y(marca) - 5}" text-anchor="end">${esc(t("reparto"))} ${gb(marca, 1)}</text>`;
+  svg += `<line class="cruz" x1="0" x2="0" y1="${A}" y2="${H - B}" stroke="var(--texto)" stroke-opacity=".6" stroke-width="1" style="display:none"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${svg}<rect x="${I}" y="0" width="${W - I - D}" height="${H - B}" fill="transparent"/></svg><div class="punta"></div>`;
+  const sv = el.querySelector("svg"), cruz = el.querySelector(".cruz"), punta = el.querySelector(".punta");
+  sv.addEventListener("mousemove", (e) => {
+    const r = sv.getBoundingClientRect(), mx = (e.clientX - r.left) / r.width * W;
+    if (mx < I) { punta.style.display = cruz.style.display = "none"; return; }
+    const tt = ahora - rango + (mx - I) / (W - I - D) * rango;
+    let f = filas[0];
+    for (const g of filas) if (Math.abs(g.t - tt) < Math.abs(f.t - tt)) f = g;
+    cruz.setAttribute("x1", x(f.t)); cruz.setAttribute("x2", x(f.t)); cruz.style.display = "";
+    const filasP = series.filter((s) => f.v[s] > 0).sort((a, b) => f.v[b] - f.v[a]);
+    const tot = Object.values(f.v).reduce((a, b) => a + b, 0);
+    punta.innerHTML = `<div class="h">${hora(f.t)}</div>` + filasP.map((s) => `<div class="f"><span class="muestra" style="background:${color(s)}"></span><span>${esc(nombreSerie(s))}</span><span>${gb(f.v[s])}</span></div>`).join("")
+      + `<div class="f tot"><span class="muestra"></span><span>${esc(t("total"))}</span><span>${gb(tot)}</span></div>`;
+    punta.style.display = "block";
+    const px = (x(f.t) / W) * r.width;
+    punta.style.left = (px + 14 + punta.offsetWidth > r.width ? px - punta.offsetWidth - 14 : px + 14) + "px";
+    punta.style.top = "6px";
+  });
+  sv.addEventListener("mouseleave", () => { punta.style.display = cruz.style.display = "none"; });
+}
+
+function graficas() {
+  const m = ultimo?.medidor;
+  grafica($("vram-grafica"), "gv", m?.gpu?.total || 12282, ultimo?.presupuesto_mib);
+  grafica($("ram-grafica"), "gr", m?.ram?.total || 65536);
+}
+
+// ---------- programas ----------
+function pintarProgramas(m) {
+  if (!m) { $("programas").innerHTML = `<tr><td colspan="7" class="vacio">${esc(ultimo && !ultimo.medidor ? t("sin_medidor") : t("sin_datos"))}</td></tr>`; return; }
+  let gs = [...m.grupos];
+  const clave = { vram: (g) => g.vram * 1e6 + g.ram, ram: (g) => g.ram, cpu: (g) => g.cpu }[orden];
+  gs.sort((a, b) => clave(b) - clave(a));
+  if (!$("todos").checked) gs = gs.filter((g) => g.vram >= 32 || g.ram >= 400 || g.gpu >= 1 || g.cpu >= 5).slice(0, 18);
+  const maxV = Math.max(1, ...gs.map((g) => g.vram)), maxR = Math.max(1, ...gs.map((g) => g.ram));
+  const celda = (v, max, col, txt) => `<td class="n">${txt}</td>`;
+  $("programas").innerHTML = gs.map((g) => {
+    const abierto = abiertos.has(g.id), col = color(g.id), tiene = g.procesos.length > 0;
+    const rec = g.recurso ? `<span class="etiqueta">${esc(g.recurso)}</span>` : "";
+    const detalle = g.detalle && g.detalle !== nombreGrupo(g) ? `<div class="nota">${esc(g.detalle)}</div>` : g.n > 1 ? `<div class="nota">${fmt(t("procesos"), { n: g.n })}</div>` : "";
+    let html = `<tr class="grupo" data-g="${esc(g.id)}"><td><span class="flecha">${tiene ? (abierto ? "▾" : "▸") : ""}</span><span class="muestra" style="background:${col};margin-right:8px"></span>${esc(nombreGrupo(g))}${detalle}</td><td>${rec}</td>`
+      + celda(g.vram, maxV, col, gb(g.vram)) + `<td class="n">${g.compartida >= 16 ? gb(g.compartida) : ""}</td>` + celda(g.ram, maxR, col, gb(g.ram))
+      + `<td class="n">${num(g.cpu, g.cpu < 10 ? 1 : 0)}%</td><td class="n">${num(g.gpu)}%</td></tr>`;
+    if (abierto) html += g.procesos.map((p) => `<tr class="sub"><td>${esc(p.descripcion || p.nombre)} <span style="color:var(--flojo)">· ${p.pid}</span>${p.cmd ? `<div class="cmd">${esc(p.cmd)}</div>` : ""}</td><td></td><td class="n">${p.vram ? gb(p.vram) : ""}</td><td class="n">${p.compartida >= 16 ? gb(p.compartida) : ""}</td><td class="n">${gb(p.ram)}</td><td class="n">${num(p.cpu, p.cpu < 10 ? 1 : 0)}%</td><td class="n">${p.gpu ? num(p.gpu) + "%" : ""}</td></tr>`).join("");
+    return html;
+  }).join("");
+}
+
+// ---------- tamaños ----------
+function pintarTamaños(d) {
+  const cargados = new Set(d.cargados.map((c) => c.recurso));
+  $("tamaños").innerHTML = Object.entries(d.tamaños || {}).map(([n, r]) => {
+    const est = r.ahora != null ? fmt(t("midiendo"), { m: gb(r.ahora) }) : cargados.has(n) ? t("cargado_ahora") : t("sin_cargar");
+    const med = r.medido != null ? `<span class="medido">${gb(r.medido)}</span>` : `<span class="sin-medir">${t("sin_medir")}</span>`;
+    return `<tr><td><span class="etiqueta">${esc(n)}</span>${esc(RECURSOS[n] || "")}</td><td>${esc(est)}</td><td class="n">${med}</td><td class="picos">${r.picos.map((p) => gb(p, 1)).join(" · ")}</td><td class="n" style="color:var(--tenue)">${gb(r.ajuste)}</td>`
+      + `<td>${r.medido != null ? `<button class="peq" data-olvidar="${esc(n)}" title="${esc(fmt(t("olvidar_t"), { r: n }))}">${t("olvidar")}</button>` : ""}</td></tr>`;
+  }).join("");
+}
+
 function pintar(d) {
-  const c = clase(d), quien = [...new Set(d.activos.map((a) => nombre(a.cliente)))].join(", ");
+  const c = clase(d), quien = [...new Set(d.activos.map((a) => cliente(a.cliente)))].join(", ");
   $("estado").className = "pastilla " + c;
   $("estado").textContent = t(c) + (c === "ocupada" ? ": " + quien : c === "juego" && d.juego_exe ? ": " + d.juego_exe : "");
   document.title = `GPU Swap · ${t(c)}`;
+  const m = d.medidor;
+  $("gpu-nombre").textContent = m?.gpu?.nombre || "";
+  fichas(m);
 
-  // VRAM: lo cargado, por recurso, y la marca del presupuesto
-  const total = d.vram_total_mib || 12282, barra = $("barra");
-  let x = 0, partes = "";
-  const base = Math.max(0, (d.vram_mib || 0) - d.cargados.reduce((s, r) => s + r.mib, 0));
-  partes += `<span style="left:0;width:${Math.min(100, base / total * 100)}%;background:#3a3f47" title="Windows y otros"></span>`;
-  x = Math.min(100, base / total * 100);
-  for (const r of d.cargados) {
-    const w = Math.min(100 - x, r.mib / total * 100);
-    partes += `<span style="left:${x}%;width:${w}%;background:${COLOR_RECURSO[r.recurso] || "var(--tenue)"};opacity:.85" title="${esc(r.recurso)}"></span>`;
-    x += w;
+  // VRAM y RAM de ahora
+  if (m) {
+    const g = m.gpu, r = m.ram;
+    barra($("vram-barra"), $("vram-leyenda"), m.grupos, "vram", g.total || 12282, d.presupuesto_mib);
+    $("vram-resumen").innerHTML = `<strong>${gb(g.usada, 1)}</strong> ${fmt(t("de"), { t: gb(g.total, 1) })} · ${fmt(t("reparte"), { p: gb(d.presupuesto_mib, 1) })} · ${fmt(t("turnos_usan"), { u: gb(d.en_uso_mib, 1) })}`
+      + (g.compartida >= 64 ? ` · ${fmt(t("compartida_t"), { s: gb(g.compartida, 1) })}` : "");
+    barra($("ram-barra"), $("ram-leyenda"), m.grupos, "ram", r.total);
+    $("ram-resumen").innerHTML = `<strong>${gb(r.usada, 1)}</strong> ${fmt(t("de"), { t: gb(r.total, 0) })} · ${fmt(t("swap"), { u: gb(r.swap_usada, 1), t: gb(r.swap_total, 0) })}`;
+  } else {
+    for (const k of ["vram-barra", "vram-leyenda", "ram-barra", "ram-leyenda", "ram-resumen"]) $(k).innerHTML = "";
+    $("vram-resumen").textContent = d.vram_mib != null ? `${gb(d.vram_mib, 1)} ${fmt(t("de"), { t: gb(d.vram_total_mib, 1) })}` : "";
   }
-  partes += `<div class="marca" style="left:${Math.min(99.6, d.presupuesto_mib / total * 100)}%"></div>`;
-  barra.innerHTML = partes;
-  $("vram-texto").textContent = d.vram_mib != null ? fmt(t("usado"), { u: d.vram_mib, t: total }) : "";
-  $("presupuesto").textContent = fmt(t("presupuesto"), { p: d.presupuesto_mib });
-  $("cargados").innerHTML = d.cargados.length ? d.cargados.map((r) =>
-    `<tr><td><span class="etiqueta" style="color:${COLOR_RECURSO[r.recurso] || "inherit"}">${esc(r.recurso)}</span>${r.cliente ? esc(nombre(r.cliente)) : ""}${r.modelos ? `<div class="nota">${r.modelos.map(esc).join(", ")}</div>` : ""}</td><td>${r.mib}</td><td>${dur(r.sin_usar_s)}</td></tr>`).join("")
-    : `<tr><td colspan="3" class="vacio">${t("nada_cargado")}</td></tr>`;
+  pintarProgramas(m);
+  pintarTamaños(d);
 
   // Interruptor
   const pausa = d.bloqueo === "pausa";
@@ -243,18 +619,133 @@ function pintar(d) {
   const filas = [...d.activos, ...(d.avisando || []), ...d.cola].map((x) => {
     const est = x.estado === "esperando" ? fmt(t("e_esperando"), { p: x.posicion }) : t("e_" + x.estado);
     const tiempo = x.lleva != null ? fmt(t("lleva"), { s: dur(x.lleva) }) : fmt(t("espera"), { s: dur(x.segundos) });
-    return `<tr><td>${esc(nombre(x.cliente))}</td><td>${x.necesita.map((r) => `<span class="etiqueta">${esc(r)}</span>`).join("")}</td><td class="p-${x.prioridad}">${t(x.prioridad)}</td><td>${esc(est)}${x.motivo ? `<div class="nota">${esc(x.motivo)}</div>` : ""}</td><td>${tiempo}</td></tr>`;
+    return `<tr><td>${esc(cliente(x.cliente))}</td><td>${x.necesita.map((r) => `<span class="etiqueta">${esc(r)}</span>`).join("")}</td><td class="p-${x.prioridad}">${t(x.prioridad)}</td><td>${esc(est)}${x.motivo ? `<div class="nota">${esc(x.motivo)}</div>` : ""}</td><td>${tiempo}</td></tr>`;
   });
   $("turnos").innerHTML = filas.join("") || `<tr><td colspan="5" class="vacio">${t("nada")}</td></tr>`;
 
-  // Historial (lo último arriba)
-  const ev = t("ev");
-  $("historial").innerHTML = [...d.historial].reverse().map((h) => {
-    const plantilla = ev[h.evento] || h.evento;
-    const txt = fmt(plantilla, { c: nombre(h.cliente), r: (h.necesita || []).join(" + ") || h.recurso || "", m: h.motivo ?? "",
-      c2: h.cliente ? ` (${nombre(h.cliente)})` : "", m2: h.minutos ? ` ${h.minutos} min` : "" });
-    return `<tr><td>${hora(h.t)}</td><td class="ev-${h.evento}">${esc(txt)}</td></tr>`;
-  }).join("");
+}
+
+// ---------- historial: una fila por turno (pide → entra → suelta), los turnos seguidos de un programa juntos ----------
+const PROGRAMA_DE = { "radio-slop": "prog:radio slop", echo: "prog:echo", anyone: "prog:anyone" };
+const colorCliente = (c) => c ? color(PROGRAMA_DE[c] || "prog:" + c) : "var(--s-windows)";
+let eventos = [], histFirma = "";
+const histAbiertos = new Set();
+
+function filasHistorial() {
+  const filas = [];
+  let turnos = {};
+  for (const e of eventos) {
+    if (e.evento === "arranque") { turnos = {}; filas.push({ tipo: "sistema", e, t: e.t }); continue; }
+    if (!e.turno) { filas.push({ tipo: e.evento === "descarga" ? "descarga" : "sistema", e, t: e.t, cliente: e.cliente }); continue; }
+    let f = turnos[e.turno];
+    if (!f) {
+      f = turnos[e.turno] = { tipo: "turno", id: e.turno + "@" + e.t, cliente: e.cliente, necesita: e.necesita || [], prioridad: e.prioridad,
+                              t: e.t, entra: null, fin: null, resultado: "esperando", motivo: null };
+      filas.push(f);
+    }
+    if (e.evento === "concede") { f.entra = e.t; f.resultado = "activo"; }
+    else if (e.evento === "aviso") { if (!f.entra) f.resultado = "avisando"; }
+    else if (e.evento === "cancela") f.cortadoPor = e.motivo;
+    else if (["terminado", "caducado", "cortado", "denegado"].includes(e.evento)) {
+      f.fin = e.t; f.resultado = e.evento === "terminado" && f.cortadoPor ? "cortado" : e.evento;
+      f.motivo = e.motivo || f.cortadoPor || null;
+    } else if (e.evento === "aviso_fallido") f.motivo = e.motivo;
+  }
+  // Turnos terminados seguidos del mismo programa (con menos de 2 min entre uno y otro): una fila que se despliega.
+  const fuera = [];
+  for (const f of filas) {
+    const g = fuera.at(-1);
+    if (f.tipo === "turno" && f.resultado === "terminado" && g?.tipo === "grupo" && g.cliente === f.cliente && f.t - g.fin < 120) {
+      g.turnos.push(f); g.fin = Math.max(g.fin, f.fin);
+      continue;
+    }
+    if (f.tipo === "turno" && f.resultado === "terminado" && g?.tipo === "turno" && g.resultado === "terminado" && g.cliente === f.cliente && f.t - g.fin < 120) {
+      fuera[fuera.length - 1] = { tipo: "grupo", id: g.id, cliente: f.cliente, t: g.t, fin: Math.max(g.fin, f.fin), turnos: [g, f], resultado: "terminado" };
+      continue;
+    }
+    fuera.push(f);
+  }
+  return fuera.reverse();
+}
+
+const segs = (s) => s == null ? "" : s < 10 ? `${num(s, 1)} s` : dur(s);
+
+function filaTurno(f, hijo = false) {
+  const espera = f.entra != null ? f.entra - f.t : null;
+  const duracion = f.entra != null ? (f.fin ?? Date.now() / 1000) - f.entra : null;
+  const recursos = f.necesita.map((r) => `<span class="etiqueta">${esc(r)}</span>`).join("");
+  const motivo = f.motivo ? `<div class="nota">${esc(f.motivo)}</div>` : "";
+  return `<div class="ev${hijo ? " hijo" : ""}"><span class="h">${hora(f.t)}</span><span class="chapa r-${f.resultado}">${esc(t("res_" + f.resultado))}</span>`
+    + `<span class="quien">${hijo ? "" : `<i class="muestra" style="background:${colorCliente(f.cliente)}"></i>`}<span>${esc(cliente(f.cliente))}</span></span>`
+    + `<span class="que">${recursos} <span class="p-${f.prioridad}" style="font-size:12px">${esc(t(f.prioridad))}</span>${motivo}</span>`
+    + `<span class="num">${espera != null && espera >= 0.05 ? `<b>${segs(espera)}</b> ${esc(t("esperando_c"))}` : ""}</span>`
+    + `<span class="num">${duracion != null ? `<b>${segs(duracion)}</b>` : ""}</span></div>`;
+}
+
+function filaGrupo(g) {
+  const abierto = histAbiertos.has(g.id), cuenta = {};
+  for (const f of g.turnos) for (const r of f.necesita) cuenta[r] = (cuenta[r] || 0) + 1;
+  const total = g.turnos.reduce((s, f) => s + (f.fin - (f.entra ?? f.t)), 0);
+  const esperaMax = Math.max(...g.turnos.map((f) => (f.entra ?? f.t) - f.t));
+  const ini = hora(g.turnos[0].t).slice(0, 5), fin = hora(g.fin).slice(0, 5);
+  let html = `<div class="ev abre" data-hg="${esc(g.id)}"><span class="h">${ini === fin ? hora(g.t) : `${ini}–${fin}`}</span><span class="chapa r-terminado">${esc(t("res_terminado"))}</span>`
+    + `<span class="quien"><i class="muestra" style="background:${colorCliente(g.cliente)}"></i><span>${esc(cliente(g.cliente))}</span></span>`
+    + `<span class="que"><span class="flecha">${abierto ? "▾" : "▸"}</span>${esc(fmt(t("n_turnos"), { n: g.turnos.length }))} · ${Object.entries(cuenta).map(([r, n]) => `<span class="etiqueta">${esc(r)}</span>×${n}`).join(" ")}</span>`
+    + `<span class="num">${esperaMax >= 0.05 ? `<b>${segs(esperaMax)}</b> ${esc(t("max_c"))}` : ""}</span><span class="num"><b>${segs(total)}</b> ${esc(t("en_total"))}</span></div>`;
+  if (abierto) html += [...g.turnos].reverse().map((f) => filaTurno(f, true)).join("");
+  return html;
+}
+
+function filaSuelta(f) {
+  const e = f.e, ev = t("ev");
+  const txt = fmt(ev[e.evento] || e.evento, { c: cliente(e.cliente), r: e.recurso || "", m: e.motivo ?? "",
+    c2: e.cliente ? ` (${cliente(e.cliente)})` : "", m2: e.minutos ? ` ${e.minutos} min` : "" });
+  return `<div class="ev sistema"><span class="h">${hora(e.t)}</span><span class="chapa r-${e.evento}">${esc(t("res_" + e.evento))}</span>`
+    + `<span class="quien">${e.cliente ? `<i class="muestra" style="background:${colorCliente(e.cliente)}"></i><span>${esc(cliente(e.cliente))}</span>` : ""}</span>`
+    + `<span class="que">${esc(txt)}</span><span class="num vacia"></span><span class="num vacia"></span></div>`;
+}
+
+function pintarHistorial() {
+  const quiero = EV_FILTRO[filtro], quien = $("hist-cliente").value;
+  const clientes = [...new Set(eventos.map((e) => e.cliente).filter(Boolean))].sort();
+  const sel = $("hist-cliente");
+  const opciones = `<option value="">${esc(t("todos_programas"))}</option>` + clientes.map((c) => `<option value="${esc(c)}">${esc(cliente(c))}</option>`).join("");
+  if (sel.dataset.o !== opciones) { sel.innerHTML = opciones; sel.dataset.o = opciones; sel.value = clientes.includes(quien) ? quien : ""; }
+  const filas = filasHistorial().filter((f) => {
+    if (quien && f.cliente !== quien) return false;
+    if (filtro === "todo") return true;
+    if (filtro === "turnos") return f.tipo === "turno" || f.tipo === "grupo";
+    return f.tipo !== "turno" && f.tipo !== "grupo" && quiero.includes(f.e.evento);
+  });
+  // Resumen de la última hora
+  const hace = Date.now() / 1000 - 3600, ultimos = eventos.filter((e) => e.t >= hace);
+  $("hist-resumen").textContent = fmt(t("hist_resumen"), { n: ultimos.filter((e) => e.evento === "concede").length,
+    c: new Set(ultimos.filter((e) => e.evento === "cortado" || e.evento === "cancela").map((e) => e.turno)).size, d: ultimos.filter((e) => e.evento === "descarga").length });
+  let html = "", dia = null;
+  const hoy = new Date().toDateString(), ayer = new Date(Date.now() - 864e5).toDateString();
+  for (const f of filas) {
+    const dd = new Date(f.t * 1000), ds = dd.toDateString();
+    if (ds !== dia) {
+      dia = ds;
+      html += `<div class="dia">${ds === hoy ? t("hoy") : ds === ayer ? t("ayer") : dd.toLocaleDateString(idioma === "en" ? "en-GB" : "es-ES", { weekday: "long", day: "numeric", month: "long" })}</div>`;
+    }
+    html += f.tipo === "turno" ? filaTurno(f) : f.tipo === "grupo" ? filaGrupo(f) : filaSuelta(f);
+  }
+  $("historial").innerHTML = html || `<div class="vacio">${esc(t("hist_vacio"))}</div>`;
+}
+
+async function cargarHistorial() {
+  try {
+    const d = await api("GET", `/historial?desde=${eventos.at(-1)?.t ?? 0}`);
+    if (d.eventos.length) {
+      if (eventos.length && d.eventos[0].t < eventos.at(-1).t) eventos = [];
+      eventos.push(...d.eventos);
+      if (eventos.length > 2000) eventos = eventos.slice(-2000);
+    }
+    // Se repinta si hay algo nuevo o si hay turnos en marcha (su duración avanza).
+    const firma = `${eventos.length}|${eventos.at(-1)?.t}|${filtro}|${$("hist-cliente").value}|${idioma}|${[...histAbiertos]}`;
+    if (firma !== histFirma || ultimo?.activos?.length) { histFirma = firma; pintarHistorial(); }
+  } catch {}
 }
 
 async function refrescar() {
@@ -269,11 +760,26 @@ async function refrescar() {
   }
 }
 
+async function historia() {
+  try {
+    const d = await api("GET", `/historia?desde=${puntos.at(-1)?.t ?? 0}`);
+    Object.assign(nombresHist, d.nombres);
+    if (d.puntos.length) {
+      if (puntos.length && d.puntos[0].t < puntos.at(-1).t) puntos = [];  // GPU Swap se ha reiniciado
+      puntos.push(...d.puntos);
+      const corte = puntos.at(-1).t - 3600;
+      while (puntos.length && puntos[0].t < corte) puntos.shift();
+    }
+    graficas();
+  } catch {}
+}
+
+// ---------- ajustes ----------
 function pintarAjustes() {
   const f = t("f"), a = ajustes, c = [];
   c.push(`<label>${f.idioma}<select data-k="idioma"><option value="es">Español</option><option value="en">English</option></select></label>`);
   c.push(`<label>${f.presupuesto_mib}<input type="number" data-k="presupuesto_mib" step="100"></label>`);
-  for (const [n, r] of Object.entries(a.recursos)) c.push(`<label>${fmt(f.recurso, { r: n })}<input type="number" data-r="${esc(n)}" step="100" value="${r.mib}"></label>`);
+  for (const [n, r] of Object.entries(a.recursos)) c.push(`<label>${esc(fmt(f.recurso, { r: n }))}<input type="number" data-r="${esc(n)}" step="100" value="${r.mib}"></label>`);
   c.push(`<label class="casilla"><input type="checkbox" data-k="juegos_auto"> ${f.juegos_auto}</label>`);
   for (const k of ["juego_entrar_s", "juego_salir_s", "aviso_s", "aviso_presencia_s", "aviso_tras_min", "aviso_posponer_min"])
     c.push(`<label>${f[k]}<input type="number" data-k="${k}" step="1" min="0"></label>`);
@@ -305,11 +811,31 @@ async function guardar() {
   }
 }
 
+// ---------- eventos ----------
 $("idioma").addEventListener("change", (e) => { idioma = e.target.value; localStorage.setItem("gpuswapIdioma", idioma); textos(); });
 $("alternar").addEventListener("click", () => api(ultimo?.bloqueo === "pausa" ? "DELETE" : "POST", "/pausa", ultimo?.bloqueo === "pausa" ? null : {}).then(refrescar));
 document.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => api("POST", "/pausa", { minutos: Number(b.dataset.min) }).then(refrescar)));
 $("liberar").addEventListener("click", () => api("POST", "/liberar", {}).then(refrescar));
 $("guardar").addEventListener("click", guardar);
+$("todos").addEventListener("change", () => ultimo && pintarProgramas(ultimo.medidor));
+$("hist-cliente").addEventListener("change", pintarHistorial);
+document.addEventListener("click", (e) => {
+  const r = e.target.closest("[data-r]:not(input)"), o = e.target.closest("[data-o]"), f = e.target.closest("[data-f]");
+  const g = e.target.closest("tr.grupo"), olv = e.target.closest("[data-olvidar]"), hg = e.target.closest("[data-hg]");
+  if (r) { rango = Number(r.dataset.r); localStorage.setItem("gpuswapRango", rango); textos(); }
+  else if (o) { orden = o.dataset.o; localStorage.setItem("gpuswapOrden", orden); textos(); }
+  else if (f) { filtro = f.dataset.f; textos(); }
+  else if (hg) { const id = hg.dataset.hg; histAbiertos.has(id) ? histAbiertos.delete(id) : histAbiertos.add(id); pintarHistorial(); }
+  else if (olv) { if (confirm(fmt(t("olvidar_t"), { r: olv.dataset.olvidar }) + "?")) api("POST", "/medidas/olvidar", { recurso: olv.dataset.olvidar }).then(refrescar); }
+  else if (g) {
+    const id = g.dataset.g;
+    abiertos.has(id) ? abiertos.delete(id) : abiertos.add(id);
+    localStorage.setItem("gpuswapAbiertos", JSON.stringify([...abiertos]));
+    pintarProgramas(ultimo?.medidor);
+  }
+});
+let redim;
+window.addEventListener("resize", () => { clearTimeout(redim); redim = setTimeout(graficas, 150); });
 
 (async () => {
   try { ajustes = await api("GET", "/ajustes"); } catch {}
@@ -317,7 +843,11 @@ $("guardar").addEventListener("click", guardar);
   idioma = idioma || "es";
   textos();
   await refrescar();
+  await historia();
+  await cargarHistorial();
   setInterval(refrescar, 1000);
+  setInterval(historia, 2000);
+  setInterval(cargarHistorial, 2000);
 })();
 </script>
 </body>

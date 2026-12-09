@@ -33,6 +33,9 @@ def url_real():
     yield from servidor()
 
 
+APPS = {}  # url -> la app de aiohttp, para mirar dentro
+
+
 def servidor(**kw):
     puerto = puerto_libre()
     aj = Ajustes(puerto=puerto, **kw)
@@ -50,6 +53,7 @@ def servidor(**kw):
     hilo = threading.Thread(target=servir, daemon=True)
     hilo.start()
     listo.wait(5)
+    APPS[f"http://127.0.0.1:{puerto}"] = runner.app
     yield f"http://127.0.0.1:{puerto}"
     asyncio.run_coroutine_threadsafe(runner.cleanup(), lazo).result(5)
     lazo.call_soon_threadsafe(lazo.stop)
@@ -167,3 +171,21 @@ def test_aviso_de_corte_al_momento(url_real):
     finally:
         cliente.soltar(t)
     echo.join(5)
+
+
+def test_el_cliente_dice_su_pid_y_hay_historia(url):
+    """El PID sirve para atribuirle sus procesos (y los de sus hijos) en el medidor."""
+    import os
+
+    from gpuswap.servidor import GESTOR
+    t = cliente.pedir("echo", ["libra"], "rapida", 5, url=url)
+    cliente.soltar(t)
+    gestor = APPS[url][GESTOR]
+    assert gestor.pids["echo"][0] == os.getpid()
+    ctx = gestor.contexto()
+    assert ctx["clientes"]["echo"][0] == os.getpid() and 8188 in ctx["puertos"]
+    # Sin medidor (tests), la historia está vacía pero responde; olvidar medidas también.
+    assert llamar(url, "GET", "/historia?desde=0") == (200, {"puntos": [], "nombres": {}})
+    codigo, tam = llamar(url, "POST", "/medidas/olvidar", {"recurso": "qwen4"})
+    assert codigo == 200 and tam["qwen4"]["medido"] is None and tam["qwen4"]["mib"] == tam["qwen4"]["ajuste"]
+    assert llamar(url, "POST", "/medidas/olvidar", {"recurso": "nada"})[0] == 400

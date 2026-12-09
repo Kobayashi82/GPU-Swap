@@ -28,12 +28,17 @@ officer that prevents it: it does for the whole GPU what Llama-Swap does for LLM
 - **Games and pause.** With a full-screen game, or with the pause switch on, it unloads everything and gives no turns.
 - **Notice.** For programs that ask for it, a small window with a countdown before using the GPU, with Cancel and
   Postpone.
+- **Real measurement.** Every 2 s it measures the VRAM, RAM, CPU and GPU of each process and assigns it to a program (a
+  model by its port, a program by its folder and its children), with no sizes written by hand. The sharing uses the
+  measured peak of each resource's last loads.
+- **Page.** Last-hour VRAM and RAM charts per program, temperature, power, each program's processes, turns and a
+  history (saved to disk) with one turn per row.
 
 ## Technology
 
 - **Python**, local HTTP service with a turn API and a status page.
 - **Llama-Swap** for LLMs and **ComfyUI** for images.
-- **nvidia-smi** and Windows APIs to detect games and GPU use.
+- **nvidia-smi**, Windows per-process GPU counters and **psutil** to measure; Windows APIs to detect games.
 
 ## Usage
 

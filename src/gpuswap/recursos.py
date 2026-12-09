@@ -23,11 +23,13 @@ import logging
 import subprocess
 import time
 from dataclasses import dataclass, field
-from urllib.parse import quote
+from pathlib import Path
+from urllib.parse import quote, urlparse
 
 import aiohttp
 
 from gpuswap.ajustes import Ajustes
+from gpuswap.medidor import Medidor, Tamaños
 from gpuswap.nucleo import ACTIVOS, Arbitro
 
 log = logging.getLogger("gpuswap.recursos")
@@ -53,13 +55,19 @@ class Cargado:
 
 class Gestor:
     def __init__(self, ajustes: Ajustes, arbitro: Arbitro, llama_swap: str = "http://127.0.0.1:8082",
-                 comfyui: str = "http://127.0.0.1:8188", sondear: bool = True):
+                 comfyui: str = "http://127.0.0.1:8188", sondear: bool = True, medidas: Path | None = None):
         self.aj, self.arb = ajustes, arbitro
         self.llama_swap, self.comfyui, self.sondear = llama_swap, comfyui, sondear
         self.cargados: dict[tuple[str, str], Cargado] = {}
         self.pedidas: dict[tuple[str, str], float] = {}
         self.vram_mib: int | None = None
         self.vram_total_mib: int | None = None
+        self.puertos_modelos: dict[str, int] = {}  # modelo de Llama-Swap en marcha -> su puerto
+        self.pids: dict[str, tuple[int, float]] = {}  # cliente -> (pid, creado): para atribuirle sus procesos
+        self.tamaños = Tamaños(medidas)
+        arbitro.medido = self.tamaños.mib
+        self.medidor = Medidor(self.contexto, self.tamaños,
+                               {n for n, r in ajustes.recursos.items() if r.compartido}) if sondear else None
         self._despertar = asyncio.Event()
         self._tarea: asyncio.Task | None = None
         self._sesion: aiohttp.ClientSession | None = None
@@ -72,8 +80,12 @@ class Gestor:
     async def arrancar(self):
         self._sesion = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5))
         self._tarea = asyncio.create_task(self._ciclo())
+        if self.medidor:
+            self.medidor.arrancar()
 
     async def parar(self):
+        if self.medidor:
+            self.medidor.parar()
         if self._tarea:
             self._tarea.cancel()
             try:
@@ -104,7 +116,10 @@ class Gestor:
 
     async def sondeo(self):
         self._ultimo_sondeo = time.monotonic()
-        await asyncio.gather(self._sondear_llama(), self._sondear_comfyui(), self._sondear_vram())
+        await asyncio.gather(self._sondear_llama(), self._sondear_comfyui())
+        m = self.medidor.ultimo if self.medidor else None
+        if m and m["gpu"].get("usada") is not None:
+            self.vram_mib, self.vram_total_mib = m["gpu"]["usada"], m["gpu"]["total"]
 
     async def _get(self, url: str):
         async with self._sesion.get(url) as r:
@@ -114,9 +129,18 @@ class Gestor:
     async def _sondear_llama(self):
         try:
             d = await self._get(f"{self.llama_swap}/running")
-            modelos = [m["model"] for m in d.get("running", []) if m.get("state", "ready") != "stopped"]
+            corriendo = [m for m in d.get("running", []) if m.get("state", "ready") != "stopped"]
+            modelos = [m["model"] for m in corriendo]
+            puertos = {}
+            for m in corriendo:
+                try:
+                    puertos[m["model"]] = urlparse(m.get("proxy", "")).port
+                except ValueError:
+                    pass
+            self.puertos_modelos = {k: v for k, v in puertos.items() if v}
         except (aiohttp.ClientError, TimeoutError, ValueError):
             modelos = []
+            self.puertos_modelos = {}
         # Cada modelo de Llama-Swap cuenta como su recurso: Qwen4 (Strata) o Bonsai (el resto, llama-server).
         qwen4 = [m for m in modelos if es_qwen4(m)]
         otros = [m for m in modelos if not es_qwen4(m)]
@@ -132,16 +156,6 @@ class Gestor:
             cargado = False
         self._poner(("*", "comfyui"), "comfyui", cargado)
 
-    async def _sondear_vram(self):
-        def leer():
-            r = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
-                               capture_output=True, text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            return (int(x) for x in r.stdout.splitlines()[0].split(","))
-        try:
-            self.vram_mib, self.vram_total_mib = await asyncio.to_thread(leer)
-        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-            self.vram_mib = None
-
     def _poner(self, clave, fuente: str, cargado: bool, modelos: list[str] | None = None):
         ahora = time.monotonic()
         if cargado:
@@ -154,6 +168,39 @@ class Gestor:
         elif self.cargados.pop(clave, None) is not None:
             log.info("descargado: %s", "/".join(clave))
             self.pedidas.pop(clave, None)
+
+    def registrar_pid(self, cliente: str, pid):
+        """El programa dice su PID (al pedir turno o al avisar de lo que carga): sus procesos cuentan para él."""
+        try:
+            pid = int(pid)
+        except (TypeError, ValueError):
+            return
+        if pid <= 0 or self.pids.get(cliente, (None,))[0] == pid:
+            return
+        try:
+            import psutil
+            self.pids[cliente] = (pid, psutil.Process(pid).create_time())
+        except Exception:  # ya no existe, o sin permiso
+            pass
+
+    def contexto(self) -> dict:
+        """Para el medidor (lo llama desde su hilo): copias de lo que necesita."""
+        puertos = {}
+        for m, p in list(self.puertos_modelos.items()):
+            r = "qwen4" if es_qwen4(m) else "bonsai"
+            puertos[p] = {"id": "modelo:" + m, "nombre": m, "tipo": "modelo", "recurso": r, "detalle": m}
+        cp = urlparse(self.comfyui).port
+        if cp:
+            puertos[cp] = {"id": "modelo:comfyui", "nombre": "ComfyUI", "tipo": "modelo", "recurso": "comfyui"}
+        recursos: dict[str, set[str]] = {}
+        for t in list(self.arb.turnos.values()):
+            if t.estado in ACTIVOS:
+                recursos.setdefault(t.cliente, set()).update(t.necesita)
+        for (dueño, r), c in list(self.cargados.items()):
+            if c.fuente == "cliente" and dueño != "*":
+                recursos.setdefault(dueño, set()).add(r)
+        return {"puertos": puertos, "clientes": dict(self.pids),
+                "recursos_cliente": {c: sorted(v) for c, v in recursos.items()}}
 
     def reportar(self, cliente: str, recurso: str, cargado: bool):
         """Un programa dice que ha cargado o soltado algo suyo (Libra…)."""
@@ -195,7 +242,7 @@ class Gestor:
             return
         for k in sorted((k for k in self.cargados if k not in necesarios), key=lambda k: self.cargados[k].uso):
             await self.descargar(k, "hace falta sitio")
-            total -= self.aj.recursos[k[1]].mib
+            total -= self.arb.mib(k[1])
             if total <= self.aj.presupuesto_mib:
                 break
 
@@ -243,12 +290,18 @@ class Gestor:
 
     def estado(self) -> dict:
         ahora = time.monotonic()
+        medidas = self.tamaños.describir()
+        m = self.medidor.ultimo if self.medidor else None
         return {
             "vram_mib": self.vram_mib, "vram_total_mib": self.vram_total_mib,
             "cargados": [{"recurso": r, "cliente": None if d == "*" else d, "fuente": c.fuente,
-                          "mib": self.aj.recursos[r].mib, "sin_usar_s": round(ahora - c.uso, 1),
+                          "mib": self.arb.mib(r), "sin_usar_s": round(ahora - c.uso, 1),
                           **({"modelos": c.modelos} if c.modelos else {})}
                          for (d, r), c in sorted(self.cargados.items())],
+            "tamaños": {n: {"mib": self.arb.mib(n), "ajuste": r.mib, "compartido": r.compartido,
+                            "medido": self.tamaños.mib(n), **medidas.get(n, {"picos": [], "ahora": None})}
+                        for n, r in self.aj.recursos.items()},
+            "medidor": {k: m[k] for k in ("t", "gpu", "ram", "grupos")} if m else None,
         }
 
 

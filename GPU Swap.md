@@ -202,6 +202,20 @@ rápido reciben `Denegado`; lo de fondo espera (o `espera_max=N` para no esperar
 Estado en vivo: quién tiene la GPU, cola, recursos cargados con su VRAM, pausa/juego, historial reciente (incluidos los
 cortes). Botón de pausa. Ajustes: presupuesto de VRAM, clientes y sus recursos. Interfaz en español e inglés.
 
+**Medición real (2026-12-09, `medidor.py`).** Antes la barra de VRAM restaba tamaños escritos a mano y lo que no
+cuadraba salía como «Windows» (Qwen4 en Strata, por ejemplo). Ahora, cada 2 s y en un hilo aparte:
+- nvidia-smi para la gráfica; los contadores de Windows `GPU Process Memory` y `GPU Engine` para la VRAM y el uso de
+  cada proceso (nvidia-smi da «N/A» por proceso en Windows); psutil para RAM y CPU.
+- Cada proceso va a su dueño: lo que escucha en el puerto de un modelo (`/running` de Llama-Swap, ComfyUI) con sus
+  hijos; lo que cuelga del PID de un cliente (el cliente lo manda al pedir turno, al avisar de lo cargado y en
+  `/avisos`); un intérprete por la carpeta de su .venv o de trabajo (la que tiene .git), con sus hijos; el resto por
+  la descripción de su ejecutable, y lo de `C:\Windows` como Windows.
+- Tamaños aprendidos: pico de cada carga de un recurso (un modelo por su puerto; un recurso de un cliente si en ese
+  momento es el único no compartido que tiene). El árbitro usa el mayor de las últimas 5 (`data/medidas.json`); el de
+  los ajustes es solo el inicial. Se pueden olvidar desde la página.
+- La página guarda la última hora (`/historia`) y el historial va a `data/historial.jsonl` (`/historial`), 2 000
+  eventos, con una fila por turno.
+
 ## Tecnología
 
 - Python (uv), servidor HTTP asíncrono, sin base de datos (estado en memoria + ajustes en JSON).

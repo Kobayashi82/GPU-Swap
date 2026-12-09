@@ -13,6 +13,9 @@ DELETE /pausa
 GET    /avisos?cliente=X      SSE: {"tipo": "suelta", "recurso"} | {"tipo": "cancela", "turno"}
 POST   /cargado               {cliente, recurso, cargado}: lo que el programa tiene cargado por su cuenta (Libra…)
 POST   /liberar               {recursos: [..] | null}: descarga lo que no use ningún turno activo
+GET    /historial?desde=T     los eventos (turnos, descargas, pausas, juegos) desde T; se guardan en data/historial.jsonl
+GET    /historia?desde=T      lo medido cada 2 s (la última hora): VRAM, RAM, uso y lo de cada programa
+POST   /medidas/olvidar       {recurso: X | null}: olvida los tamaños medidos (vuelve al de los ajustes hasta medir)
 GET    /                      la página (web/index.html)
 GET    /ajustes, POST /ajustes   los ajustes que se pueden cambiar desde la página (se guardan en data/ajustes.json)
 """
@@ -88,6 +91,7 @@ async def pedir(request):
     try:
         t = arb.crear(str(d.get("cliente") or ""), d.get("necesita"), d.get("prioridad", "fondo"),
                       float(d.get("segundos_estimados", 60)), bool(d.get("aviso", False)))
+        request.app[GESTOR].registrar_pid(t.cliente, d.get("pid"))
     except Denegado as e:
         return _json({"estado": "denegado", "denegado": e.motivo}, 409)
     except (ErrorPeticion, TypeError, ValueError) as e:
@@ -137,6 +141,7 @@ async def avisos(request):
     cliente = request.query.get("cliente", "")
     if not cliente:
         return _json({"error": "falta ?cliente="}, 400)
+    gestor.registrar_pid(cliente, request.query.get("pid"))
     resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
     await resp.prepare(request)
     cola: asyncio.Queue = asyncio.Queue()
@@ -169,6 +174,7 @@ async def cargado(request):
     d = await _cuerpo(request)
     try:
         request.app[GESTOR].reportar(str(d["cliente"]), str(d["recurso"]), bool(d["cargado"]))
+        request.app[GESTOR].registrar_pid(str(d["cliente"]), d.get("pid"))
     except (KeyError, ValueError) as e:
         return _json({"error": str(e)}, 400)
     return web.Response(status=204)
@@ -178,6 +184,35 @@ async def liberar(request):
     d = await _cuerpo(request)
     recursos = d.get("recursos")
     return _json({"descargados": await request.app[GESTOR].liberar(recursos)})
+
+
+async def historia(request):
+    m = request.app[GESTOR].medidor
+    try:
+        desde = float(request.query.get("desde", 0))
+    except ValueError:
+        return _json({"error": "desde no válido"}, 400)
+    if m is None:
+        return _json({"puntos": [], "nombres": {}})
+    return _json({"puntos": m.desde(desde), "nombres": dict(m.nombres)})
+
+
+async def ver_historial(request):
+    try:
+        desde = float(request.query.get("desde", 0))
+    except ValueError:
+        return _json({"error": "desde no válido"}, 400)
+    return _json({"eventos": request.app[CLAVE].historial.desde(desde)})
+
+
+async def olvidar(request):
+    d = await _cuerpo(request)
+    r = d.get("recurso")
+    if r is not None and r not in request.app[AJUSTES].recursos:
+        return _json({"error": f"recurso desconocido: {r}"}, 400)
+    request.app[GESTOR].tamaños.olvidar(r)
+    request.app[GESTOR].despertar()
+    return _json(request.app[GESTOR].estado()["tamaños"])
 
 
 async def pausar(request):
@@ -227,7 +262,10 @@ def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None, sondear: bool = 
     app[AJUSTES] = ajustes
     app[ARCHIVO] = archivo  # dónde guardar los cambios de la página (None: no se guardan)
     app[CLAVE] = arbitro or Arbitro(ajustes)
-    app[GESTOR] = Gestor(ajustes, app[CLAVE], llama_swap, comfyui, sondear)
+    if archivo is not None:
+        app[CLAVE].historial.abrir(archivo.parent / "historial.jsonl")
+    app[GESTOR] = Gestor(ajustes, app[CLAVE], llama_swap, comfyui, sondear,
+                         medidas=archivo.parent / "medidas.json" if archivo is not None else None)
     app[CANALES] = set()
     app[VIGIA] = Vigia(app[CLAVE], ajustes) if juegos else None
     if aviso:
@@ -280,5 +318,8 @@ def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None, sondear: bool = 
         web.get("/avisos", avisos),
         web.post("/cargado", cargado),
         web.post("/liberar", liberar),
+        web.get("/historia", historia),
+        web.get("/historial", ver_historial),
+        web.post("/medidas/olvidar", olvidar),
     ])
     return app

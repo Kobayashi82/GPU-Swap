@@ -27,12 +27,18 @@ el agente de tráfico que lo evita: hace con toda la GPU lo que Llama-Swap hace 
 - **Caducidad.** Si un programa se cuelga con el turno, se lo quita.
 - **Juegos y pausa.** Con un juego a pantalla completa, o con el interruptor de pausa, descarga todo y no da turnos.
 - **Aviso.** Para quien lo pida, una ventanita con cuenta atrás antes de usar la GPU, con Cancelar y Posponer.
+- **Medición real.** Mide cada 2 s la VRAM, la RAM, la CPU y la GPU de cada proceso y lo reparte por programa (un modelo
+  por su puerto, un programa por su carpeta y sus hijos), sin tamaños escritos a mano. El reparto usa el pico medido de
+  las últimas cargas de cada recurso.
+- **Página.** Gráficas de VRAM y RAM por programa de la última hora, temperatura, consumo, procesos de cada programa,
+  turnos e historial (guardado en disco) con un turno por fila.
 
 ## Tecnología
 
 - **Python**, servicio HTTP local con API de turnos y página de estado.
 - **Llama-Swap** para los LLM y **ComfyUI** para las imágenes.
-- **nvidia-smi** y las API de Windows para detectar juegos y uso de la GPU.
+- **nvidia-smi**, los contadores de GPU por proceso de Windows y **psutil** para medir; las API de Windows para
+  detectar juegos.
 
 ## Uso
 

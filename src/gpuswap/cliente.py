@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -94,7 +95,8 @@ def pedir(cliente: str, necesita: list[str], prioridad: str = "fondo", segundos:
     espera = tramo if limite is None else max(0.0, min(tramo, espera_max))
     try:
         d = _llamar(url, "POST", "/turno", {"cliente": cliente, "necesita": list(necesita), "prioridad": prioridad,
-                                            "segundos_estimados": segundos, "aviso": aviso, "espera": espera},
+                                            "segundos_estimados": segundos, "aviso": aviso, "espera": espera,
+                                            "pid": os.getpid()},
                     timeout=espera + 10)
     except urllib.error.HTTPError as e:
         d = _leer(e)
@@ -193,7 +195,8 @@ class Avisos:
 
     def _decir(self, recurso: str, si: bool):
         try:
-            _llamar(self.url, "POST", "/cargado", {"cliente": self.cliente, "recurso": recurso, "cargado": si},
+            _llamar(self.url, "POST", "/cargado", {"cliente": self.cliente, "recurso": recurso, "cargado": si,
+                                                    "pid": os.getpid()},
                     timeout=5)
         except OSError:
             pass
@@ -202,7 +205,7 @@ class Avisos:
         from urllib.parse import quote
         while not self._fin.is_set():
             try:
-                with urllib.request.urlopen(f"{self.url}/avisos?cliente={quote(self.cliente)}", timeout=40) as r:
+                with urllib.request.urlopen(f"{self.url}/avisos?cliente={quote(self.cliente)}&pid={os.getpid()}", timeout=40) as r:
                     self._conectado = True
                     with self._bloqueo:
                         ya = list(self.cargados)

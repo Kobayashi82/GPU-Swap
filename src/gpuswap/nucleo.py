@@ -17,8 +17,11 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import json
+import logging
 import time
 from collections import deque
+from pathlib import Path
 from dataclasses import dataclass, field
 
 from gpuswap.ajustes import Ajustes
@@ -74,13 +77,54 @@ class Bloqueo:
         return "juego" if self.juego else "pausa" if self.pausa else None
 
 
+class Historial(deque):
+    """Lo que va pasando. Con archivo (data/historial.jsonl), cada evento se guarda en una línea y sobrevive a los
+    reinicios; al abrirlo se apunta «arranque» (los ids de turno vuelven a empezar desde ahí)."""
+
+    def __init__(self, maxlen: int = 2000):
+        super().__init__(maxlen=maxlen)
+        self.archivo: Path | None = None
+        self._escritos = 0
+
+    def abrir(self, archivo: Path):
+        self.archivo = archivo
+        if archivo.exists():
+            lineas = archivo.read_text(encoding="utf-8").splitlines()
+            for linea in lineas[-self.maxlen:]:
+                try:
+                    super().append(json.loads(linea))
+                except ValueError:
+                    pass
+            self._escritos = len(lineas)
+        self.append({"t": time.time(), "evento": "arranque"})
+
+    def append(self, e: dict):
+        super().append(e)
+        if self.archivo is None:
+            return
+        try:
+            self.archivo.parent.mkdir(parents=True, exist_ok=True)
+            if self._escritos >= 2 * self.maxlen:  # que no crezca sin fin: se queda con lo que hay en memoria
+                self.archivo.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in self), encoding="utf-8")
+                self._escritos = len(self)
+            else:
+                with self.archivo.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
+                self._escritos += 1
+        except OSError as err:
+            logging.getLogger("gpuswap").warning("no he podido guardar el historial: %s", err)
+
+    def desde(self, t: float) -> list[dict]:
+        return [e for e in self if e["t"] > t]
+
+
 class Arbitro:
     def __init__(self, ajustes: Ajustes, reloj=time.monotonic):
         self.aj = ajustes
         self.reloj = reloj
         self.turnos: dict[str, Turno] = {}
         self.bloqueo = Bloqueo()
-        self.historial: deque[dict] = deque(maxlen=200)
+        self.historial = Historial()
         self._ids = itertools.count(1)
         self._cambio = asyncio.Condition()
         self._tarea: asyncio.Task | None = None
@@ -88,6 +132,7 @@ class Arbitro:
         self.al_cambiar = lambda: None  # el gestor de VRAM se engancha aquí
         self.avisador = None  # aviso.Avisador: la ventanita de cuenta atrás (fase 4)
         self.ultimo_uso: dict[str, float] = {}  # cliente -> última vez que tuvo la GPU (reloj del árbitro)
+        self.medido = lambda recurso: None  # medidor.Tamaños.mib: el pico medido de verdad, si lo hay
 
     # ---------- ciclo ----------
 
@@ -280,8 +325,12 @@ class Arbitro:
         """(dueño, recurso): los compartidos son de todos ("*"), los demás de cada programa."""
         return {("*" if self.aj.recursos[r].compartido else t.cliente, r) for t in turnos for r in t.necesita}
 
+    def mib(self, recurso: str) -> int:
+        """Lo que ocupa un recurso: el pico medido en sus últimas cargas o, si aún no se ha medido, el de los ajustes."""
+        return self.medido(recurso) or self.aj.recursos[recurso].mib
+
     def _mib(self, claves) -> int:
-        return sum(self.aj.recursos[r].mib for _, r in {("*" if self.aj.recursos[r].compartido else c, r)
+        return sum(self.mib(r) for _, r in {("*" if self.aj.recursos[r].compartido else c, r)
                                                           for c, r in claves})
 
     def _cabe(self, turnos) -> bool:
