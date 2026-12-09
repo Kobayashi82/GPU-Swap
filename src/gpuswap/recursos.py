@@ -1,6 +1,7 @@
 """Gestor de VRAM: qué hay cargado de verdad (aunque nadie tenga turno) y descargar lo que estorbe.
 
-- Bonsai: lo que Llama-Swap tenga en marcha (/running). Se descarga modelo a modelo (/api/models/unload/<m>).
+- Bonsai y Qwen4: lo que Llama-Swap tenga en marcha (/running); las entradas con «qwen4» en el nombre (Strata) son
+  «qwen4», el resto «bonsai». Se descarga modelo a modelo (/api/models/unload/<m>).
 - ComfyUI: si tiene modelos en la GPU (/system_stats). Se suelta con POST /free.
 - Lo que vive dentro de un programa (el Libra de Echo…): el programa avisa con POST /cargado y, para descargarlo, se
   le manda "suelta <recurso>" por su canal de avisos (SSE). Si el canal se cierra, se da por descargado (el programa
@@ -34,6 +35,11 @@ log = logging.getLogger("gpuswap.recursos")
 ENFRIAR_S = 5.0  # tras pedir una descarga, no repetirla antes de esto
 SONDEO_S = 2.0
 COMFY_CARGADO_MIB = 512  # ComfyUI con más VRAM de torch que esto: tiene modelos cargados
+
+
+def es_qwen4(modelo: str) -> bool:
+    """Las entradas de Llama-Swap que sirve Strata con Qwen4 son el recurso «qwen4»; las demás, «bonsai»."""
+    return "qwen4" in modelo.lower()
 
 
 @dataclass
@@ -111,7 +117,11 @@ class Gestor:
             modelos = [m["model"] for m in d.get("running", []) if m.get("state", "ready") != "stopped"]
         except (aiohttp.ClientError, TimeoutError, ValueError):
             modelos = []
-        self._poner(("*", "bonsai"), "llama-swap", bool(modelos), modelos)
+        # Cada modelo de Llama-Swap cuenta como su recurso: Qwen4 (Strata) o Bonsai (el resto, llama-server).
+        qwen4 = [m for m in modelos if es_qwen4(m)]
+        otros = [m for m in modelos if not es_qwen4(m)]
+        self._poner(("*", "qwen4"), "llama-swap", bool(qwen4), qwen4)
+        self._poner(("*", "bonsai"), "llama-swap", bool(otros), otros)
 
     async def _sondear_comfyui(self):
         try:

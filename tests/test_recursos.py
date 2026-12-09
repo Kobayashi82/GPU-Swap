@@ -120,6 +120,28 @@ def test_bonsai_en_uso_no_se_toca(s):
     assert s.falsos.descargas == []
 
 
+def test_qwen4_es_su_propio_recurso(s):
+    s.falsos.llama = ["strata-qwen4-35b-a3b-shared"]
+    s.sondear()
+    assert [c["recurso"] for c in s.gestor.estado()["cargados"]] == ["qwen4"]
+
+
+def test_qwen4_con_libra_cabe_y_no_se_toca(s):
+    s.falsos.llama = ["strata-qwen4-35b-a3b-shared"]
+    s.sondear()
+    with cliente.turno("radio-slop", ["qwen4"], "fondo", url=s.url):
+        with cliente.turno("echo", ["qwen4", "libra"], "inmediata", url=s.url):
+            time.sleep(0.5)
+    assert s.falsos.descargas == []
+
+
+def test_bonsai_ocioso_se_descarga_para_qwen4(s):
+    s.falsos.llama = ["llama-bonsai2.5-27b-ptq1-shared"]
+    s.sondear()
+    with cliente.turno("echo", ["qwen4"], "inmediata", url=s.url):
+        assert esperar(lambda: s.falsos.descargas == ["llama-bonsai2.5-27b-ptq1-shared"])
+
+
 def test_comfyui_se_suelta_para_bonsai(s):
     s.falsos.comfy_mib = 9000
     s.sondear()

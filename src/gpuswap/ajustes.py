@@ -25,6 +25,8 @@ class Ajustes:
     presupuesto_mib: int = 11000
     recursos: dict[str, Recurso] = field(default_factory=lambda: {
         "bonsai": Recurso("bonsai", 8900, compartido=True),  # Llama-Swap, entrada -shared, 24k
+        # Llama-Swap, Strata con Qwen4 (strata-qwen4-35b-a3b-shared), 24k, reserva de 2,5 GB para Libra: 8,9 GB medidos
+        "qwen4": Recurso("qwen4", 8900, compartido=True),
         "libra": Recurso("libra", 2000),  # cada programa tiene el suyo
         "acestep": Recurso("acestep", 10800),  # turbo + vLLM
         "comfyui": Recurso("comfyui", 10900, compartido=True),  # FLUX.2 Klein 9B

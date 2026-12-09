@@ -62,7 +62,8 @@ Cada cosa que ocupa VRAM es un **recurso**, con su consumo medido y la forma de 
 
 | Recurso | Quién lo usa | Cargar / descargar |
 |---|---|---|
-| `bonsai` | Echo, Radio Slop, Anyone | Llama-Swap: entrada compartida `llama-bonsai2.5-27b-ptq1-shared` (un slot por programa, contexto unificado). Se carga con la primera petición; `/unload` para descargar. `/upstream/<modelo>/slots` dice si está trabajando. |
+| `qwen4` | Echo, Radio Slop, Anyone (desde el 9-dic) | Llama-Swap: entrada compartida `strata-qwen4-35b-a3b-shared`. Es Qwen4 35B A3B en Strata, con el perfil `E:\ProjectAI\LLM\Strata\qwen4-shared.json`: 24k de contexto y 2,5 GB de VRAM reservados para que quepa Libra, en total 8,9 GB medidos. Atiende una petición cada vez. Se carga con la primera petición (unos 20 s en frío) y se descarga con `/api/models/unload/<m>`. Llama-Swap arranca el Python de Strata directamente: al matarlo cae también el motor. Las entradas de Llama-Swap con «qwen4» en el nombre cuentan como este recurso. |
+| `bonsai` | Ninguno por defecto desde el 9-dic (antes Echo, Radio Slop, Anyone) | Llama-Swap: entrada compartida `llama-bonsai2.5-27b-ptq1-shared` (un slot por programa, contexto unificado) y el resto de modelos de Llama-Swap. Se carga con la primera petición y se descarga con `/unload`. `/upstream/<modelo>/slots` dice si está trabajando. |
 | `comfyui` | Anyone (imágenes) | ComfyUI en :8188: `POST /free` para soltar modelos al terminar. |
 | `libra` | Echo | Dentro del proceso de Echo: GPU Swap le pide que lo suelte por su canal de avisos. |
 | `acestep`, `libra` | Radio Slop | Dentro de Radio Slop: igual, por su canal de avisos. |
