@@ -37,6 +37,10 @@ Anyone pospone el despertar o usa su mensaje de respaldo. Dentro de una priorida
   Bonsai + Libra).
 - **Gestor de VRAM.** Sabe qué hay cargado y cuánto ocupa; antes de dar paso descarga lo que sobre (lo que lleva más
   tiempo sin usarse primero). Descargar modelos deja de ser cosa de cada programa.
+- **Sin uso.** Un modelo (Llama-Swap, ComfyUI) que haya usado algún turno y lleve `sin_uso_s` (3 min por defecto,
+  ajustable en la página) sin turnos ni nadie en la cola que lo pida se descarga. Lo que el usuario cargue por su cuenta
+  no se toca. Un programa puede avisar de que ha acabado por un rato (`POST /suelto`; Anyone cuando el personaje deja
+  el comunicador y no hay nada pendiente): se descarga al momento si ningún otro programa lo ha usado en ese rato.
 - **Cortar.** Para hacer sitio a algo más prioritario, avisa al que tiene el turno ("cancela"), espera un momento a
   que lo suelte y descarga lo suyo.
 - **Caducidad.** El turno se renueva mientras se trabaja. Si un programa se cuelga y deja de renovarlo, GPU Swap se lo
@@ -177,6 +181,7 @@ DELETE /pausa
 GET    /avisos?cliente=    SSE: {"tipo": "suelta", "recurso"} | {"tipo": "cancela", "turno"}
 POST   /cargado            {cliente, recurso, cargado}: lo que el programa tiene cargado por su cuenta (Libra…)
 POST   /liberar            {recursos: [..] | null}: descarga lo que no use ningún turno activo
+POST   /suelto             {cliente, recursos: [..] | null}: ese programa no lo necesitará pronto (ver «Sin uso»)
 ```
 
 Al cortar un turno, su dueño se entera al momento por la renovación que tiene escuchando, y tiene **3 s** para soltar;

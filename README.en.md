@@ -24,6 +24,8 @@ officer that prevents it: it does for the whole GPU what Llama-Swap does for LLM
 - **Priorities.** What someone is waiting for goes first; background work can be cut short and redone later.
 - **Shared turns.** If what two programs need fits at the same time, both go.
 - **Loading and unloading.** Unloads whatever is in the way from VRAM before letting the next one in.
+- **Idle unload.** A model nobody has used or is waiting for in a few minutes is unloaded; if the program says it's
+  done for a while, right away.
 - **Expiry.** If a program hangs while holding a turn, the turn is taken back.
 - **Games and pause.** With a full-screen game, or with the pause switch on, it unloads everything and gives no turns.
 - **Notice.** For programs that ask for it, a small window with a countdown before using the GPU, with Cancel and

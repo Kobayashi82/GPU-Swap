@@ -13,6 +13,10 @@ Reglas:
   que lleva más tiempo sin usarse.
 - Al empezar un bloqueo (juego o pausa) se descarga todo lo que hayan cargado los clientes; lo que el usuario cargue
   durante la pausa no se toca.
+- Sin uso: un modelo de Llama-Swap o ComfyUI que haya usado algún turno y lleve `sin_uso_s` sin turnos (y nadie lo
+  espere en la cola) se descarga. Lo que el usuario cargue por su cuenta no se toca (Llama-Swap tiene su ttl).
+- Suelto: un programa avisa de que no lo va a necesitar pronto (POST /suelto; Anyone cuando el personaje se va). Se
+  descarga ya si nadie lo usa ni lo espera y ningún otro programa lo ha usado en los últimos `sin_uso_s`.
 """
 
 from __future__ import annotations
@@ -51,6 +55,7 @@ class Cargado:
     uso: float
     nuestro: bool = False  # lo ha usado algún turno: se puede descargar al bloquear
     modelos: list[str] = field(default_factory=list)  # Llama-Swap: qué modelos hay en marcha
+    usos: dict[str, float] = field(default_factory=dict)  # cliente -> última vez que lo usó un turno suyo
 
 
 class Gestor:
@@ -220,9 +225,18 @@ class Gestor:
     def _necesarios(self) -> set[tuple[str, str]]:
         return self.arb._claves([t for t in self.arb.turnos.values() if t.estado in ACTIVOS])
 
+    def _esperados(self) -> set[tuple[str, str]]:
+        """Lo que piden los turnos en la cola (o avisando): no se descarga, que lo van a usar enseguida."""
+        return self.arb._claves([t for t in self.arb.turnos.values() if t.estado in ("esperando", "avisando")])
+
     async def desalojar(self):
         necesarios = self._necesarios()
         ahora = time.monotonic()
+        for t in self.arb.turnos.values():
+            if t.estado in ACTIVOS:
+                for k in self.arb._claves([t]):
+                    if k in self.cargados:
+                        self.cargados[k].usos[t.cliente] = ahora
         for k in necesarios:
             if k in self.cargados:
                 self.cargados[k].uso = ahora
@@ -237,6 +251,12 @@ class Gestor:
                     if k not in necesarios and (c.nuestro or c.fuente == "cliente"):
                         await self.descargar(k, "bloqueo")
             return
+        if self.aj.sin_uso_s > 0:
+            esperados = self._esperados()
+            for k, c in list(self.cargados.items()):
+                if (c.nuestro and c.fuente in ("llama-swap", "comfyui") and k not in necesarios
+                        and k not in esperados and ahora - c.uso >= self.aj.sin_uso_s):
+                    await self.descargar(k, "sin uso")
         total = self.arb._mib(necesarios | self.cargados.keys())
         if total <= self.aj.presupuesto_mib:
             return
@@ -254,6 +274,24 @@ class Gestor:
             if k not in necesarios and (recursos is None or k[1] in recursos):
                 await self.descargar(k, "pedido", forzar=True)
                 hechos.append("/".join(k))
+        return hechos
+
+    async def suelto(self, cliente: str, recursos: list[str] | None = None) -> list[str]:
+        """El programa no lo va a necesitar pronto: se descarga ya si nadie lo usa ni lo espera y ningún otro programa
+        lo ha usado en los últimos `sin_uso_s` (si no, ya se descargará cuando lleve ese rato sin uso)."""
+        necesarios, esperados = self._necesarios(), self._esperados()
+        ahora = time.monotonic()
+        hechos = []
+        for k, c in list(self.cargados.items()):
+            if recursos is not None and k[1] not in recursos:
+                continue
+            c.usos.pop(cliente, None)
+            otros = max(c.usos.values(), default=None)
+            if (not c.nuestro or k in necesarios or k in esperados
+                    or (otros is not None and ahora - otros < self.aj.sin_uso_s)):
+                continue
+            await self.descargar(k, f"suelto ({cliente})", forzar=True)
+            hechos.append("/".join(k))
         return hechos
 
     async def descargar(self, clave, motivo: str, forzar: bool = False):

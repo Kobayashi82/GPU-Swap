@@ -282,7 +282,7 @@ const T = {
          juegos_siempre: "Siempre son juegos, aunque vayan en ventana (uno por línea)",
          juego_entrar_s: "Segundos con el juego delante para bloquear", juego_salir_s: "Segundos sin juego para desbloquear",
          aviso_s: "Cuenta atrás del aviso (s)", aviso_presencia_s: "Hay alguien delante si ha tocado algo en (s)",
-         aviso_tras_min: "No avisar si el programa usó la GPU hace menos de (min)", aviso_posponer_min: "Posponer (min)",
+         aviso_tras_min: "No avisar si el programa usó la GPU hace menos de (min)", aviso_posponer_min: "Posponer (min)", sin_uso_s: "Descargar el modelo tras este rato sin usarlo (s; 0: nunca)",
          recurso: "{r}: tamaño inicial, hasta medirlo (MiB)" },
   },
   en: {
@@ -326,7 +326,7 @@ const T = {
          juegos_excluir: "Not games even in full screen (one per line)", juegos_siempre: "Always games, even windowed (one per line)",
          juego_entrar_s: "Seconds with the game in front to block", juego_salir_s: "Seconds without a game to unblock",
          aviso_s: "Notice countdown (s)", aviso_presencia_s: "Someone is in front if they touched something in (s)",
-         aviso_tras_min: "Don't notify if the program used the GPU less than (min) ago", aviso_posponer_min: "Snooze (min)",
+         aviso_tras_min: "Don't notify if the program used the GPU less than (min) ago", aviso_posponer_min: "Snooze (min)", sin_uso_s: "Unload the model after this long unused (s; 0: never)",
          recurso: "{r}: initial size, until measured (MiB)" },
   },
 };
@@ -781,7 +781,7 @@ function pintarAjustes() {
   c.push(`<label>${f.presupuesto_mib}<input type="number" data-k="presupuesto_mib" step="100"></label>`);
   for (const [n, r] of Object.entries(a.recursos)) c.push(`<label>${esc(fmt(f.recurso, { r: n }))}<input type="number" data-r="${esc(n)}" step="100" value="${r.mib}"></label>`);
   c.push(`<label class="casilla"><input type="checkbox" data-k="juegos_auto"> ${f.juegos_auto}</label>`);
-  for (const k of ["juego_entrar_s", "juego_salir_s", "aviso_s", "aviso_presencia_s", "aviso_tras_min", "aviso_posponer_min"])
+  for (const k of ["juego_entrar_s", "juego_salir_s", "aviso_s", "aviso_presencia_s", "aviso_tras_min", "aviso_posponer_min", "sin_uso_s"])
     c.push(`<label>${f[k]}<input type="number" data-k="${k}" step="1" min="0"></label>`);
   c.push(`<label style="grid-column:1/-1">${f.juegos_excluir}<textarea data-k="juegos_excluir"></textarea></label>`);
   c.push(`<label style="grid-column:1/-1">${f.juegos_siempre}<textarea data-k="juegos_siempre"></textarea></label>`);

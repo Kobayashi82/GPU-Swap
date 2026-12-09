@@ -157,6 +157,16 @@ def liberar(recursos: list[str] | None = None, *, url: str = URL) -> list[str] |
         return None
 
 
+def suelto(cliente: str, recursos: list[str] | None = None, *, url: str = URL) -> list[str] | None:
+    """Avisa de que este programa no necesitará esos recursos (o ninguno) en un rato: GPU Swap los descarga si
+    nadie más los usa ni los espera. Devuelve lo descargado; None si GPU Swap no está en marcha."""
+    try:
+        return _llamar(url, "POST", "/suelto", {"cliente": cliente, "recursos": recursos}, timeout=15).get(
+            "descargados", [])
+    except OSError:
+        return None
+
+
 def en_marcha(url: str = URL) -> bool:
     try:
         _llamar(url, "GET", "/estado", timeout=2)

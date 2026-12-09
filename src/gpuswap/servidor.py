@@ -13,6 +13,8 @@ DELETE /pausa
 GET    /avisos?cliente=X      SSE: {"tipo": "suelta", "recurso"} | {"tipo": "cancela", "turno"}
 POST   /cargado               {cliente, recurso, cargado}: lo que el programa tiene cargado por su cuenta (Libra…)
 POST   /liberar               {recursos: [..] | null}: descarga lo que no use ningún turno activo
+POST   /suelto                {cliente, recursos: [..] | null}: ese programa no lo necesitará pronto; se descarga si
+                              nadie lo usa, espera ni lo ha usado hace poco (ver recursos.py)
 GET    /historial?desde=T     los eventos (turnos, descargas, pausas, juegos) desde T; se guardan en data/historial.jsonl
 GET    /historia?desde=T      lo medido cada 2 s (la última hora): VRAM, RAM, uso y lo de cada programa
 POST   /medidas/olvidar       {recurso: X | null}: olvida los tamaños medidos (vuelve al de los ajustes hasta medir)
@@ -186,6 +188,13 @@ async def liberar(request):
     return _json({"descargados": await request.app[GESTOR].liberar(recursos)})
 
 
+async def suelto(request):
+    d = await _cuerpo(request)
+    if not d.get("cliente"):
+        return _json({"error": "falta el cliente"}, 400)
+    return _json({"descargados": await request.app[GESTOR].suelto(d["cliente"], d.get("recursos"))})
+
+
 async def historia(request):
     m = request.app[GESTOR].medidor
     try:
@@ -318,6 +327,7 @@ def crear_app(ajustes: Ajustes, arbitro: Arbitro | None = None, sondear: bool = 
         web.get("/avisos", avisos),
         web.post("/cargado", cargado),
         web.post("/liberar", liberar),
+        web.post("/suelto", suelto),
         web.get("/historia", historia),
         web.get("/historial", ver_historial),
         web.post("/medidas/olvidar", olvidar),

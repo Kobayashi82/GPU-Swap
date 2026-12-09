@@ -37,6 +37,9 @@ class Ajustes:
     gracia_s: float = 3.0  # lo que tiene un turno cortado para soltar antes de quitárselo
     espera_http_s: float = 20.0  # lo que dura como mucho cada long-poll
     tic_s: float = 0.2
+    # Un modelo (Llama-Swap, ComfyUI) que ha usado algún turno se descarga tras este rato sin turnos (0: nunca).
+    # Unos minutos: entre dos mensajes de una conversación (Anyone, Echo) no se descarga.
+    sin_uso_s: float = 180.0
     idioma: str = "es"  # la página, la bandeja y el aviso: es | en
     # Juegos (deteccion.py): una ventana que ocupa todo su monitor y no es de estos programas, o uno de `siempre`.
     juegos_auto: bool = True
@@ -61,7 +64,7 @@ class Ajustes:
 EDITABLES = {
     "idioma": str, "presupuesto_mib": int, "juegos_auto": bool, "juegos_excluir": list, "juegos_siempre": list,
     "juego_entrar_s": float, "juego_salir_s": float, "aviso_s": int, "aviso_presencia_s": float,
-    "aviso_tras_min": float, "aviso_posponer_min": float,
+    "aviso_tras_min": float, "aviso_posponer_min": float, "sin_uso_s": float,
 }
 
 

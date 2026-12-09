@@ -56,6 +56,7 @@ class Servidores:
         self.falsos = Falsos()
         self.puerto, pf = puerto_libre(), puerto_libre()
         aj = Ajustes(puerto=self.puerto, ttl_s=5, gracia_s=0.5, ttl_espera_s=5, tic_s=0.05, espera_http_s=1)
+        self.aj = aj
         self.app = crear_app(aj, llama_swap=f"http://127.0.0.1:{pf}", comfyui=f"http://127.0.0.1:{pf}")
         self.url = f"http://127.0.0.1:{self.puerto}"
         self.lazo = asyncio.new_event_loop()
@@ -244,3 +245,30 @@ def test_parar_mientras_espera(s):
         cliente.pedir("anyone", ["comfyui"], "fondo", url=s.url, parar=parar)
     assert e.value.motivo == "parado"
     cliente.soltar(t1)
+
+
+def test_sin_uso_se_descarga(s):
+    s.aj.sin_uso_s = 1.0
+    s.falsos.llama = ["llama-bonsai2.5-27b-ptq1-shared"]
+    s.sondear()
+    time.sleep(2)
+    assert s.falsos.descargas == []  # lo cargó el usuario (ningún turno lo ha usado): no se toca
+    with cliente.turno("echo", ["bonsai"], "inmediata", url=s.url):
+        time.sleep(2)
+        assert s.falsos.descargas == []  # en uso: no se toca aunque pase el rato
+    # Sin turnos: al rato se descarga
+    assert esperar(lambda: s.falsos.descargas == ["llama-bonsai2.5-27b-ptq1-shared"], 4)
+
+
+def test_suelto(s):
+    s.aj.sin_uso_s = 60
+    s.falsos.llama = ["llama-bonsai2.5-27b-ptq1-shared"]
+    s.sondear()
+    with cliente.turno("echo", ["bonsai"], "inmediata", url=s.url):
+        time.sleep(1.2)
+    # Echo lo acaba de usar: que Anyone lo suelte no lo descarga
+    assert cliente.suelto("anyone", ["bonsai"], url=s.url) == []
+    # Si es Echo quien lo suelta (y nadie más lo ha usado), fuera ya
+    assert cliente.suelto("echo", ["bonsai"], url=s.url) == ["*/bonsai"]
+    assert s.falsos.descargas == ["llama-bonsai2.5-27b-ptq1-shared"]
+    assert cliente.suelto("echo", url=f"http://127.0.0.1:{puerto_libre()}") is None  # sin GPU Swap
