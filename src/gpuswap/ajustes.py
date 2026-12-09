@@ -38,8 +38,8 @@ class Ajustes:
     espera_http_s: float = 20.0  # lo que dura como mucho cada long-poll
     tic_s: float = 0.2
     # Un modelo (Llama-Swap, ComfyUI) que ha usado algún turno se descarga tras este rato sin turnos (0: nunca).
-    # Unos minutos: entre dos mensajes de una conversación (Anyone, Echo) no se descarga.
-    sin_uso_s: float = 180.0
+    # 10 min: recargar Qwen4 en frío cuesta ~20 s, mejor pasarse (es lo mismo que el ttl de Llama-Swap).
+    sin_uso_s: float = 600.0
     idioma: str = "es"  # la página, la bandeja y el aviso: es | en
     # Juegos (deteccion.py): una ventana que ocupa todo su monitor y no es de estos programas, o uno de `siempre`.
     juegos_auto: bool = True
