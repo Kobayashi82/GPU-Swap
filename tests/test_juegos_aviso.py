@@ -128,24 +128,27 @@ async def test_soltar_mientras_avisa():
 
 def test_aplicar_ajustes():
     a = Ajustes()
-    ajustes_mod.aplicar(a, {"idioma": "en", "presupuesto_mib": 10500, "juegos_siempre": ["Game.EXE", " "],
-                            "recursos": {"letras": {"mib": 7000}}})
+    ajustes_mod.aplicar(a, {"idioma": "en", "presupuesto_mib": 10500, "juegos_siempre": ["Game.EXE", " "]})
     assert a.idioma == "en" and a.presupuesto_mib == 10500 and a.juegos_siempre == ["game.exe"]
-    assert a.recursos["letras"].mib == 7000 and a.recursos["bonsai"].compartido
+    # el tamaño de cada recurso se mide solo: no se cambia a mano
     for malo in ({"idioma": "fr"}, {"presupuesto_mib": 50}, {"ttl_s": 1}, {"juegos_auto": "si"},
-                 {"recursos": {"gpt5": {"mib": 1000}}}, {"aviso_s": -1}):
+                 {"recursos": {"letras": {"mib": 7000}}}, {"aviso_s": -1}):
         with pytest.raises((KeyError, TypeError, ValueError)):
             ajustes_mod.aplicar(a, malo)
-    assert a.idioma == "en"  # lo malo no cambia nada
+    assert a.idioma == "en" and a.recursos["letras"].mib == Ajustes().recursos["letras"].mib  # lo malo no cambia
 
 
 def test_guardar_y_cargar(tmp_path):
     a = Ajustes()
-    ajustes_mod.aplicar(a, {"idioma": "en", "recursos": {"libra": {"mib": 2100}}})
+    ajustes_mod.aplicar(a, {"idioma": "en"})
     f = tmp_path / "ajustes.json"
     ajustes_mod.guardar(a, f)
+    assert "recursos" not in f.read_text(encoding="utf-8")
     b = ajustes_mod.cargar(f)
-    assert b.idioma == "en" and b.recursos["libra"].mib == 2100 and b.recursos["bonsai"].compartido
+    assert b.idioma == "en" and b.recursos["bonsai"].compartido
+    # un ajustes.json de antes, con tamaños a mano: se ignoran
+    f.write_text('{"idioma": "en", "recursos": {"libra": {"mib": 2100}}}', encoding="utf-8")
+    assert ajustes_mod.cargar(f).recursos["libra"].mib == Ajustes().recursos["libra"].mib
 
 
 async def test_pagina_y_ajustes(tmp_path):

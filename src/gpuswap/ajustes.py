@@ -13,7 +13,9 @@ ARCHIVO = RAIZ / "data" / "ajustes.json"
 @dataclass(frozen=True)
 class Recurso:
     nombre: str
-    mib: int  # pico medido trabajando (fase 0)
+    # Estimación inicial (fase 0). El reparto usa lo medido de verdad (medidor.Tamaños) en cuanto lo hay: por eso
+    # no se ajusta a mano ni desde la página.
+    mib: int
     compartido: bool = False  # True: lo usan varios programas a la vez y cuenta una vez (Bonsai, ComfyUI)
 
 
@@ -74,16 +76,14 @@ def cargar(archivo: Path = ARCHIVO) -> Ajustes:
         return a
     datos = json.loads(archivo.read_text(encoding="utf-8"))
     for k, v in datos.items():
-        if k == "recursos":
-            for n, r in v.items():  # solo cambia lo medido; los recursos los define el código
-                if n in a.recursos:
-                    a.recursos[n] = Recurso(n, int(r["mib"]), a.recursos[n].compartido)
-        elif hasattr(a, k):
+        # «recursos» (tamaños a mano, hasta el 10-dic) se ignora: el tamaño se mide solo (medidor.Tamaños)
+        if k != "recursos" and hasattr(a, k):
             setattr(a, k, v)
     return a
 
 
 def a_dict(a: Ajustes) -> dict:
+    """Lo editable y, solo para leer, los recursos con su estimación inicial."""
     d = {k: getattr(a, k) for k in EDITABLES}
     d["recursos"] = {n: {"mib": r.mib, "compartido": r.compartido} for n, r in a.recursos.items()}
     return d
@@ -94,13 +94,7 @@ def aplicar(a: Ajustes, datos: dict):
     nuevos = {}
     for k, v in datos.items():
         if k == "recursos":
-            for n, r in v.items():
-                if n not in a.recursos:
-                    raise KeyError(f"recurso desconocido: {n}")
-                mib = int(r["mib"])
-                if not 100 <= mib <= 24000:
-                    raise ValueError(f"{n}: {mib} MiB no tiene sentido")
-            continue
+            raise KeyError("recursos: el tamaño de cada uno se mide solo, no se ajusta")
         if k not in EDITABLES:
             raise KeyError(f"no se puede cambiar: {k}")
         tipo = EDITABLES[k]
@@ -122,14 +116,11 @@ def aplicar(a: Ajustes, datos: dict):
         nuevos[k] = v
     for k, v in nuevos.items():
         setattr(a, k, v)
-    for n, r in datos.get("recursos", {}).items():
-        a.recursos[n] = Recurso(n, int(r["mib"]), a.recursos[n].compartido)
 
 
 def guardar(a: Ajustes, archivo: Path = ARCHIVO):
     archivo.parent.mkdir(parents=True, exist_ok=True)
-    d = a_dict(a)
-    d["recursos"] = {n: {"mib": r["mib"]} for n, r in d["recursos"].items()}
+    d = {k: getattr(a, k) for k in EDITABLES}
     tmp = archivo.with_suffix(".tmp")
     tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(archivo)
