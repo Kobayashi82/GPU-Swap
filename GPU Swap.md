@@ -168,7 +168,7 @@ POST   /turno              {cliente, necesita: ["bonsai"], prioridad: "inmediata
                             segundos_estimados, aviso: false, espera: 20}
                            → 200 {id, estado: "activo", caduca_en, renovar_cada}
                            → 200 {id, estado: "esperando", posicion} si pasan `espera` s sin concederlo
-                           → 409 {denegado: "pausa"|"juego"|"no_cabe"}   (lo de fondo no se deniega: espera)
+                           → 409 {denegado: "pausa"|"juego"}   (lo de fondo no se deniega: espera; por tamaño, a nadie)
 POST   /turno/{id}/esperar {espera}  → sigue esperando en la cola, igual que arriba
 POST   /turno/{id}/renovar {espera}  → renueva y escucha (long-poll) hasta que cambie el estado:
                            → 200 {estado: "activo"} | 200 {estado: "cancelando", cancelar: true, motivo, plazo_en}

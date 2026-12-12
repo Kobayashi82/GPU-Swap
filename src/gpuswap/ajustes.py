@@ -23,7 +23,7 @@ class Recurso:
 class Ajustes:
     host: str = "0.0.0.0"  # también por la red local y WireGuard (10.0.0.2); detrás de CG-NAT, sin contraseña
     puerto: int = 8095
-    # VRAM que se puede repartir: 12 282 MiB de la 4070 Super menos Windows (de día, dwm llega a ~1,1 GB), navegador...
+    # VRAM que pueden sumar los turnos que van a la vez (uno solo entra siempre, aunque la pase): 12 282 MiB de la 4070 Super menos Windows (de día, dwm llega a ~1,1 GB), navegador...
     presupuesto_mib: int = 11000
     recursos: dict[str, Recurso] = field(default_factory=lambda: {
         "bonsai": Recurso("bonsai", 8900, compartido=True),  # Llama-Swap, entrada -shared, 24k

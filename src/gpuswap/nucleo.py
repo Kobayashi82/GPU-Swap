@@ -4,6 +4,8 @@ Reglas:
 - Un turno pide recursos (bonsai, libra…) con una prioridad: inmediata > rápida > fondo.
 - Se concede si lo que piden los turnos activos más él cabe en el presupuesto de VRAM. Los recursos compartidos
   (Bonsai, ComfyUI) cuentan una vez; los demás, una vez por programa (el Libra de Echo y el de Radio Slop son dos).
+- El presupuesto solo decide quién va a la vez. A nadie se le niega el turno por tamaño: lo que pide uno solo entra
+  siempre, aunque lo pase (Windows manda lo que sobre a la RAM), y mientras tanto no entra nada más.
 - Si no cabe, un turno inmediato o rápido corta a los de menor prioridad: se les avisa ("cancelar") y tienen
   `gracia_s` para soltar; después se les quita. Lo de fondo no corta a nadie: espera.
 - Mientras un turno rápido o inmediato espera a que se suelte lo cortado, lo que necesita queda reservado: lo de
@@ -181,8 +183,6 @@ class Arbitro:
             raise ErrorPeticion("hay que decir qué recursos necesita")
         if desconocidos := necesita - self.aj.recursos.keys():
             raise ErrorPeticion(f"recursos desconocidos: {', '.join(sorted(desconocidos))}")
-        if self._mib({(cliente, r) for r in necesita}) > self.aj.presupuesto_mib:
-            raise Denegado("no_cabe")
         if self.bloqueo.motivo and prioridad != "fondo":
             raise Denegado(self.bloqueo.motivo)
         ahora = self.reloj()
@@ -334,7 +334,9 @@ class Arbitro:
                                                           for c, r in claves})
 
     def _cabe(self, turnos) -> bool:
-        return self._mib(self._claves(turnos)) <= self.aj.presupuesto_mib
+        claves = self._claves(turnos)
+        # Lo de uno solo cabe siempre; y los que usan solo parte de eso mismo no añaden nada.
+        return self._mib(claves) <= self.aj.presupuesto_mib or any(self._claves([t]) == claves for t in turnos)
 
     def _repartir(self):
         activos = [t for t in self.turnos.values() if t.estado in ACTIVOS]

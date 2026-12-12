@@ -30,9 +30,30 @@ def test_validacion():
         a.crear("echo", ["gpt5"], "inmediata")
     with pytest.raises(ErrorPeticion):
         a.crear("echo", ["bonsai"], "ya")
-    with pytest.raises(Denegado) as e:
-        a.crear("anyone", ["bonsai", "comfyui"], "fondo")
-    assert e.value.motivo == "no_cabe"
+
+
+async def test_mas_grande_que_el_presupuesto(arb):
+    """Nadie se queda sin turno por tamaño: lo que pasa del presupuesto entra solo, y lo demás espera."""
+    arb.medido = {"qwen4": 8694, "libra": 2361, "comfyui": 11405}.get
+    comfy = arb.crear("anyone", ["comfyui"], "fondo")
+    libra = arb.crear("radio-slop", ["libra"], "fondo")
+    assert comfy.estado == "activo" and libra.estado == "esperando"
+    echo = arb.crear("echo", ["qwen4", "libra"], "inmediata")  # 11 055: corta a ComfyUI y entra sola
+    assert comfy.estado == "cancelando" and echo.estado == "esperando"
+    await arb.soltar(comfy)
+    assert echo.estado == "activo" and libra.estado == "esperando"
+    # Otro que usa el mismo Qwen4 no añade nada: entra
+    assert arb.crear("anyone", ["qwen4"], "rapida").estado == "activo"
+    await arb.soltar(echo)
+    assert libra.estado == "esperando"  # Qwen4 (Anyone) + su Libra siguen sin caber juntos
+
+
+async def test_grande_con_parte_ya_en_uso(arb):
+    """Radio Slop escribe con Qwen4 y Echo pide Qwen4 + Libra: entra sin cortarla, aunque la suma pase."""
+    arb.medido = {"qwen4": 8694, "libra": 2361}.get
+    radio = arb.crear("radio-slop", ["qwen4"], "fondo")
+    echo = arb.crear("echo", ["qwen4", "libra"], "inmediata")
+    assert radio.estado == "activo" and echo.estado == "activo"
 
 
 async def test_bonsai_compartido(arb):
