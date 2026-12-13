@@ -31,6 +31,7 @@ class Ajustes:
         "qwen4": Recurso("qwen4", 8900, compartido=True),
         "libra": Recurso("libra", 2000),  # cada programa tiene el suyo
         "acestep": Recurso("acestep", 10800),  # turbo + vLLM
+        "acemusic": Recurso("acemusic", 8200),  # ACE Music v1 Flash INT8 y, al acabar, el alineado de la letra
         "comfyui": Recurso("comfyui", 10900, compartido=True),  # FLUX.2 Klein 9B
         "letras": Recurso("letras", 6600),  # Radio Slop: separador + Whisper + MMS_FA (pico 6,5 GB)
     })

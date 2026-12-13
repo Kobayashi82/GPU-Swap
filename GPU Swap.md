@@ -70,7 +70,7 @@ Cada cosa que ocupa VRAM es un **recurso**, con su consumo medido y la forma de 
 | `bonsai` | Ninguno por defecto desde el 9-dic (antes Echo, Radio Slop, Anyone) | Llama-Swap: entrada compartida `llama-bonsai2.5-27b-ptq1-shared` (un slot por programa, contexto unificado) y el resto de modelos de Llama-Swap. Se carga con la primera petición y se descarga con `/unload`. `/upstream/<modelo>/slots` dice si está trabajando. |
 | `comfyui` | Anyone (imágenes) | ComfyUI en :8188: `POST /free` para soltar modelos al terminar. |
 | `libra` | Echo | Dentro del proceso de Echo: GPU Swap le pide que lo suelte por su canal de avisos. |
-| `acestep`, `libra` | Radio Slop | Dentro de Radio Slop: igual, por su canal de avisos. |
+| `acemusic` (o `acestep`), `libra` | Radio Slop | Dentro de Radio Slop: igual, por su canal de avisos. |
 | `letras` | Radio Slop | Letra sincronizada de canciones reales (separador de voz + Whisper large-v3-turbo + MMS_FA), en su propio proceso. |
 
 Parakeet (Echo) va por CPU: no es un recurso. Si algún cliente cambia de TTS a uno por CPU, se quita de aquí.
@@ -272,7 +272,7 @@ cuadraba salía como «Windows» (Qwen4 en Strata, por ejemplo). Ahora, cada 2 s
 2. ✅ Echo y Radio Slop integrados (8-12-2026, el usuario dio permiso para hacerlo desde aquí): los dos usan la
    entrada compartida, piden turno y sueltan lo suyo cuando se les pide. Cada uno lleva una copia de
    `src/gpuswap/cliente.py` (`gpuswap_cliente.py`): si cambia, copiarla.
-   - Radio Slop (`radio/gpu.py`): turno de fondo por fase (escribir: bonsai, letras, música: acestep, voz: libra); si
+   - Radio Slop (`radio/gpu.py`): turno de fondo por fase (escribir: bonsai, letras, música: acemusic o acestep, voz: libra); si
      se le corta, mata el trabajo y repite la fase cuando vuelve a tener turno. Sin Llama-Swap, su llama-server propio.
    - Echo (`core/echo/gpu.py`): turno inmediato mientras escucha, piensa o habla; avisa de Libra y lo suelta si se le
      pide; descargar su modelo pasa por `/liberar`; con juego o pausa lo dice en pantalla.
