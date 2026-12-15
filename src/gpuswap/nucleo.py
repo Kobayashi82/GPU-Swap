@@ -10,6 +10,8 @@ Reglas:
   `gracia_s` para soltar; después se les quita. Lo de fondo no corta a nadie: espera.
 - Mientras un turno rápido o inmediato espera a que se suelte lo cortado, lo que necesita queda reservado: lo de
   detrás no se lo puede quitar. Lo de fondo que espera no reserva (lo pequeño puede colarse).
+- Lo de fondo, además, espera si otros programas (Blender, una IA a mano…) ocupan tanta VRAM que no cabría. Lo
+  inmediato y lo rápido entran igual: hay alguien esperando la respuesta.
 - Con bloqueo (juego o pausa) no se concede nada: lo activo se corta, lo inmediato y rápido se deniega al momento y
   lo de fondo espera a que acabe.
 - Un turno activo caduca si no se renueva en `ttl_s`; uno en cola, si nadie lo espera en `ttl_espera_s`.
@@ -135,6 +137,10 @@ class Arbitro:
         self.avisador = None  # aviso.Avisador: la ventanita de cuenta atrás (fase 4)
         self.ultimo_uso: dict[str, float] = {}  # cliente -> última vez que tuvo la GPU (reloj del árbitro)
         self.medido = lambda recurso: None  # medidor.Tamaños.mib: el pico medido de verdad, si lo hay
+
+        self.ajena_mib = 0  # VRAM de los programas que no pasan por aquí, Windows incluido (medidor)
+        self.ajena_programas: list[str] = []
+        self.total_mib: int | None = None
 
     # ---------- ciclo ----------
 
@@ -278,6 +284,10 @@ class Arbitro:
             self._repartir()
         await self._avisar_cambio()
 
+    def poner_ajena(self, mib: int, total: int | None, programas: list[str]):
+        self.ajena_mib, self.total_mib, self.ajena_programas = mib, total, programas
+        self._repartir()  # puede haberse hecho sitio; si concede, el próximo tic avisa a quien espera
+
     def buscar(self, id: str) -> Turno | None:
         return self.turnos.get(id)
 
@@ -294,6 +304,7 @@ class Arbitro:
             "juego_exe": self.bloqueo.juego_exe or None,
             "pausa_hasta": self.bloqueo.pausa_hasta,
             "presupuesto_mib": self.aj.presupuesto_mib,
+            "ajena_mib": self.ajena_mib,
             "en_uso_mib": self._mib(self._claves(activos)),
             "activos": [self.describir(t) for t in activos],
             "avisando": [self.describir(t) for t in self.turnos.values() if t.estado == "avisando"],
@@ -315,6 +326,9 @@ class Arbitro:
             d["plazo_en"] = round(t.plazo - ahora, 1)
         if t.estado == "esperando":
             d["posicion"] = self.posicion(t)
+            if not self.bloqueo.motivo and self._falta_por_ajena(
+                    [x for x in self.turnos.values() if x.estado in ACTIVOS], t):
+                d["espera_vram"] = {"mib": self.ajena_mib, "programas": self.ajena_programas}
         if t.motivo:
             d["motivo"] = t.motivo
         return d
@@ -338,6 +352,17 @@ class Arbitro:
         # Lo de uno solo cabe siempre; y los que usan solo parte de eso mismo no añaden nada.
         return self._mib(claves) <= self.aj.presupuesto_mib or any(self._claves([t]) == claves for t in turnos)
 
+    def _falta_por_ajena(self, activos: list[Turno], t: Turno) -> bool:
+        """Lo de fondo no entra si otros programas ya ocupan el sitio que necesita."""
+        if t.prioridad != "fondo" or self.total_mib is None:
+            return False
+        claves = self._claves(activos)
+        if self._claves([t]) <= claves:
+            return False  # usa algo que ya está en marcha: no añade nada
+        extra = self.ajena_mib - max(0, self.total_mib - self.aj.presupuesto_mib)
+        return extra > self.aj.ajena_margen_mib and \
+            self._mib(claves | self._claves([t])) + extra > self.aj.presupuesto_mib
+
     def _repartir(self):
         activos = [t for t in self.turnos.values() if t.estado in ACTIVOS]
         cola = sorted((t for t in self.turnos.values() if t.estado == "esperando"), key=lambda t: (t.rango, t.creado))
@@ -348,6 +373,8 @@ class Arbitro:
             return
         reservado: list[Turno] = []
         for t in cola:
+            if self._falta_por_ajena(activos, t):
+                continue
             if self._cabe(activos + reservado + [t]):
                 self._conceder(t)
                 activos.append(t)

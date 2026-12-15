@@ -249,10 +249,11 @@ const T = {
     historial: "Historial", ajustes: "Ajustes", guardar: "Guardar", guardado: "Guardado", nada: "Nadie usa la GPU",
     libre_t: "La GPU está libre: los programas piden turno cuando la necesitan.",
     pausa_t: "En pausa: nadie usa la GPU hasta que la reanudes.", pausa_hasta: "En pausa hasta las {h}.",
-    juego_t: "Hay un juego delante ({q}): nadie usa la GPU hasta que acabe (y {s} s más).",
+    juego_t: "Hay un juego abierto ({q}): nadie usa la GPU hasta que se cierre (y {s} s más).",
     ocupada_t: "{q} la está usando.",
     delante: "Delante: {q}{c} · sin tocar nada: {s}", completa: " (pantalla completa)",
     inmediata: "inmediata", rapida: "rápida", fondo: "fondo",
+    e_vram: "espera: otros programas ocupan {m} GB{q}",
     e_activo: "trabajando", e_cancelando: "cortando…", e_esperando: "en cola ({p}º)", e_avisando: "avisando en pantalla",
     lleva: "lleva {s}", espera: "pide {s}",
     ventilador: "ventilador {v}%", compartida_th: "RAM que la gráfica usa como VRAM (Strata deja ahí parte del modelo a propósito)",
@@ -278,9 +279,10 @@ const T = {
           descarga: "descargado {r}{c2} ({m})", pausa: "pausa{m2}", reanuda: "reanudado", juego: "juego delante ({m})",
           fin_juego: "se acabó el juego", aviso: "{c}: aviso en pantalla", aviso_fallido: "aviso fallido ({m})" },
     f: { idioma: "Idioma", presupuesto_mib: "VRAM que se reparte (MiB)", juegos_auto: "Detectar juegos",
+         juegos_solo_delante: "Bloquean solo mientras están delante, no hasta cerrarlos (uno por línea)",
          juegos_excluir: "No son juegos aunque vayan a pantalla completa (uno por línea)",
          juegos_siempre: "Siempre son juegos, aunque vayan en ventana (uno por línea)",
-         juego_entrar_s: "Segundos con el juego delante para bloquear", juego_salir_s: "Segundos sin juego para desbloquear",
+         juego_entrar_s: "Segundos con el juego delante para bloquear", juego_salir_s: "Segundos tras cerrar el juego para desbloquear",
          aviso_s: "Cuenta atrás del aviso (s)", aviso_presencia_s: "Hay alguien delante si ha tocado algo en (s)",
          aviso_tras_min: "No avisar si el programa usó la GPU hace menos de (min)", aviso_posponer_min: "Posponer (min)", sin_uso_s: "Descargar el modelo tras este rato sin usarlo (s; 0: nunca)" },
   },
@@ -293,10 +295,11 @@ const T = {
     historial: "History", ajustes: "Settings", guardar: "Save", guardado: "Saved", nada: "Nobody is using the GPU",
     libre_t: "The GPU is free: programs ask for a turn when they need it.",
     pausa_t: "Paused: nobody uses the GPU until you resume.", pausa_hasta: "Paused until {h}.",
-    juego_t: "A game is in front ({q}): nobody uses the GPU until it ends (plus {s} s).",
+    juego_t: "A game is open ({q}): nobody uses the GPU until it closes (plus {s} s).",
     ocupada_t: "{q} is using it.",
     delante: "In front: {q}{c} · idle: {s}", completa: " (full screen)",
     inmediata: "immediate", rapida: "quick", fondo: "background",
+    e_vram: "waiting: other programs are using {m} GB{q}",
     e_activo: "working", e_cancelando: "cutting…", e_esperando: "queued (#{p})", e_avisando: "showing a notice",
     lleva: "for {s}", espera: "asks {s}",
     ventilador: "fan {v}%", compartida_th: "RAM the GPU uses as VRAM (Strata keeps part of the model there on purpose)",
@@ -322,8 +325,9 @@ const T = {
           descarga: "unloaded {r}{c2} ({m})", pausa: "paused{m2}", reanuda: "resumed", juego: "game in front ({m})",
           fin_juego: "the game ended", aviso: "{c}: on-screen notice", aviso_fallido: "notice failed ({m})" },
     f: { idioma: "Language", presupuesto_mib: "VRAM to share (MiB)", juegos_auto: "Detect games",
+         juegos_solo_delante: "Block only while in front, not until closed (one per line)",
          juegos_excluir: "Not games even in full screen (one per line)", juegos_siempre: "Always games, even windowed (one per line)",
-         juego_entrar_s: "Seconds with the game in front to block", juego_salir_s: "Seconds without a game to unblock",
+         juego_entrar_s: "Seconds with the game in front to block", juego_salir_s: "Seconds after closing the game to unblock",
          aviso_s: "Notice countdown (s)", aviso_presencia_s: "Someone is in front if they touched something in (s)",
          aviso_tras_min: "Don't notify if the program used the GPU less than (min) ago", aviso_posponer_min: "Snooze (min)", sin_uso_s: "Unload the model after this long unused (s; 0: never)" },
   },
@@ -616,6 +620,8 @@ function pintar(d) {
   // Turnos
   const filas = [...d.activos, ...(d.avisando || []), ...d.cola].map((x) => {
     const est = x.estado === "esperando" ? fmt(t("e_esperando"), { p: x.posicion }) : t("e_" + x.estado);
+    const v = x.espera_vram;
+    if (v) x.motivo = fmt(t("e_vram"), { m: (v.mib / 1024).toFixed(1), q: v.programas.length ? ` (${v.programas.join(", ")})` : "" });
     const tiempo = x.lleva != null ? fmt(t("lleva"), { s: dur(x.lleva) }) : fmt(t("espera"), { s: dur(x.segundos) });
     return `<tr><td>${esc(cliente(x.cliente))}</td><td>${x.necesita.map((r) => `<span class="etiqueta">${esc(r)}</span>`).join("")}</td><td class="p-${x.prioridad}">${t(x.prioridad)}</td><td>${esc(est)}${x.motivo ? `<div class="nota">${esc(x.motivo)}</div>` : ""}</td><td>${tiempo}</td></tr>`;
   });
@@ -782,6 +788,7 @@ function pintarAjustes() {
     c.push(`<label>${f[k]}<input type="number" data-k="${k}" step="1" min="0"></label>`);
   c.push(`<label style="grid-column:1/-1">${f.juegos_excluir}<textarea data-k="juegos_excluir"></textarea></label>`);
   c.push(`<label style="grid-column:1/-1">${f.juegos_siempre}<textarea data-k="juegos_siempre"></textarea></label>`);
+  c.push(`<label style="grid-column:1/-1">${f.juegos_solo_delante}<textarea data-k="juegos_solo_delante"></textarea></label>`);
   $("campos").innerHTML = c.join("");
   document.querySelectorAll("#campos [data-k]").forEach((el) => {
     const v = a[el.dataset.k];

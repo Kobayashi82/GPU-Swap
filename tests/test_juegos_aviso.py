@@ -57,6 +57,52 @@ async def test_vigia_con_margenes():
     assert not arb.bloqueo.juego
 
 
+async def test_bloquea_mientras_el_juego_siga_abierto():
+    aj = Ajustes(juego_entrar_s=3, juego_salir_s=20)
+    arb, det, vivos = Arbitro(aj), Falso(), {7, 8, 9}
+    v = Vigia(arb, aj, det, lambda pid, exe: pid in vivos)
+    escritorio = Delante("explorer.exe", False, 5, 1)
+    det.d = Delante("game.exe", True, 3, 7)
+    await v.mirar(0)
+    await v.mirar(3)
+    det.d = escritorio
+    await v.mirar(10)
+    await v.mirar(5000)
+    assert arb.bloqueo.juego  # en segundo plano, pero abierto
+    det.d = Delante("otro.exe", True, 3, 8)  # otro juego, con el primero aún abierto
+    await v.mirar(5001)
+    await v.mirar(5004)
+    det.d = escritorio
+    vivos.discard(7)
+    await v.mirar(5100)
+    assert arb.bloqueo.juego and arb.bloqueo.juego_exe == "otro.exe"
+    vivos.discard(8)
+    await v.mirar(5200)
+    await v.mirar(5219)
+    assert arb.bloqueo.juego
+    await v.mirar(5220)
+    assert not arb.bloqueo.juego
+
+
+async def test_solo_delante_y_excluir_sobre_la_marcha():
+    aj = Ajustes(juego_entrar_s=3, juego_salir_s=20)
+    arb, det = Arbitro(aj), Falso()
+    v = Vigia(arb, aj, det, lambda pid, exe: True)  # nunca se cierran
+    for t0, exe in ((0, "telegram.exe"), (1000, "visor.exe")):
+        det.d = Delante(exe, True, 2, 7)
+        await v.mirar(t0)
+        await v.mirar(t0 + 3)
+        assert arb.bloqueo.juego
+        det.d = Delante("explorer.exe", False, 5, 1)
+        await v.mirar(t0 + 10)
+        await v.mirar(t0 + 30)
+        assert arb.bloqueo.juego == (exe == "visor.exe")
+    aj.juegos_excluir = [*aj.juegos_excluir, "visor.exe"]  # desde la página: deja de bloquear
+    await v.mirar(1040)
+    await v.mirar(1060)
+    assert not arb.bloqueo.juego
+
+
 async def test_vigia_apagado():
     aj = Ajustes(juegos_auto=False)
     arb = Arbitro(aj)

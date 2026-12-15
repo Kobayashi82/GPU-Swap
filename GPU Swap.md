@@ -46,8 +46,10 @@ Anyone pospone el despertar o usa su mensaje de respaldo. Dentro de una priorida
 - **Caducidad.** El turno se renueva mientras se trabaja. Si un programa se cuelga y deja de renovarlo, GPU Swap se lo
   quita y libera lo suyo.
 - **Juegos (automático).** Con un juego o algo a pantalla completa: corta todo, descarga todo lo de sus clientes y no
-  da turnos a nadie (Echo incluido) hasta que acabe, con un margen de unos segundos para no cargar y descargar si se
-  juega a ratos.
+  da turnos a nadie (Echo incluido) hasta que se cierre, aunque se pase al escritorio con el juego abierto.
+- **VRAM ocupada por otros.** Si programas que no pasan por GPU Swap (Blender, una IA a mano…) ocupan tanta VRAM que lo
+  de fondo no cabría, lo de fondo espera y la página dice por quién. Echo y Anyone en conversación entran igual. Lo que
+  ya está en marcha no se corta.
 - **Pausa (manual).** El mismo efecto que un juego, pero lo activa el usuario cuando va a usar ComfyUI, ACE-Step o lo
   que sea. Puede ser indefinida o con tiempo ("pausar 1 hora"), para que no se quede pausado por olvido.
 - **Aviso en pantalla.** Para los programas que lo pidan (Anyone), una ventanita con cuenta atrás de 10 s antes de usar
@@ -143,12 +145,17 @@ En la práctica hay tres grupos que se excluyen: **Bonsai (+ Libra)**, **ACE-Ste
 - **Juegos** (`deteccion.py`, cada segundo): es juego si la ventana de delante ocupa su monitor entero (o Windows dice
   que hay una aplicación D3D a pantalla completa, `SHQueryUserNotificationState`) y su programa no está en la lista de
   excluidos (navegadores, reproductores, Echo, VS Code, el explorador…). Los de `juegos_siempre` cuentan aunque vayan
-  en ventana. Bloquea tras 3 s seguidos y desbloquea tras 20 s sin juego (alt-tab o pasar por el escritorio no
-  desbloquea). Las dos listas y los márgenes se cambian en la página. Durante el segundo o tres que tarda en
+  en ventana. Bloquea tras 3 s seguidos y sigue bloqueado mientras el proceso del juego esté abierto, aunque no esté
+  delante; desbloquea 20 s después de cerrarlo. Los de `juegos_solo_delante` (Telegram, K-Fitness), que suelen quedarse
+  abiertos, solo bloquean mientras están delante (y 20 s más). Si GPU Swap se reinicia con un juego en segundo plano,
+  no lo sabe hasta que vuelve a estar delante. Las tres listas y los márgenes se cambian en la página. Durante el segundo o tres que tarda en
   reaccionar, si el juego se queda sin VRAM el controlador de NVIDIA usa la memoria del sistema (va lento un momento,
   no falla); con un juego no se nota porque tarda más en cargar.
+- **VRAM ajena** (`medidor.vram_ajena`, `Arbitro._falta_por_ajena`): lo usado según nvidia-smi menos los modelos de
+  Llama-Swap y ComfyUI y lo de los tres clientes; se toma el menor de las tres últimas muestras (unos 6 s). Lo que pase
+  de lo normal (total − presupuesto) se resta del sitio si supera `ajena_margen_mib` (1 GB, solo en el archivo).
 - **Hay alguien delante**: tiempo desde la última entrada (`GetLastInputInfo`). Decide si se enseña el aviso.
-- Nada más es automático: ComfyUI, ACE-Step a mano u Ollama van con la pausa manual. Si algún día se olvida a menudo,
+- Lo demás no es automático: ComfyUI, ACE-Step a mano u Ollama van con la pausa manual. Si algún día se olvida a menudo,
   se puede añadir la detección de la cola de ComfyUI.
 
 ## Interruptor de pausa
@@ -252,7 +259,7 @@ cuadraba salía como «Windows» (Qwen4 en Strata, por ejemplo). Ahora, cada 2 s
 
 ### Fase 3 — Juegos y pausa ✅
 1. ✅ Detección de juegos (`deteccion.py`): corte, descarga y bloqueo hasta que acabe, con márgenes (3 s para
-   bloquear, 20 s sin juego para desbloquear). Probado con una ventana a pantalla completa de verdad.
+   bloquear, 20 s para desbloquear; desde el 15-dic, contados tras cerrar el juego). Probado con una ventana a pantalla completa de verdad.
 2. ✅ Pausa manual (indefinida o con tiempo): API, página, icono en la bandeja (`bandeja.py`) y
    `GPU Swap - Pausa.vbs` (alterna; con un número, pausa esos minutos).
 3. ✅ Presencia del usuario (`GetLastInputInfo`), para el aviso.
@@ -291,5 +298,5 @@ cuadraba salía como «Windows» (Qwen4 en Strata, por ejemplo). Ahora, cada 2 s
   medias; lo inmediato nunca espera.
 - Juegos: detección automática; bloquean a todos, Echo incluido. Se descargan Bonsai, Libra y ACE-Step.
 - ComfyUI, ACE-Step a mano, Ollama y cualquier otra cosa: interruptor de pausa manual (página, bandeja, K-Desktop),
-  indefinida o con tiempo. Sin detección de uso ajeno.
+  indefinida o con tiempo. Desde el 15-dic también se mira la VRAM ajena, que frena solo lo de fondo.
 - Parakeet va por CPU: no cuenta.

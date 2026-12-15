@@ -27,7 +27,7 @@ officer that prevents it: it does for the whole GPU what Llama-Swap does for LLM
 - **Idle unload.** A model nobody has used or is waiting for in a few minutes is unloaded; if the program says it's
   done for a while, right away.
 - **Expiry.** If a program hangs while holding a turn, the turn is taken back.
-- **Games and pause.** With a full-screen game, or with the pause switch on, it unloads everything and gives no turns.
+- **Games and pause.** While a full-screen game stays open, or with the pause switch on, it unloads everything and gives no turns.
 - **Notice.** For programs that ask for it, a small window with a countdown before using the GPU, with Cancel and
   Postpone.
 - **Real measurement.** Every 2 s it measures the VRAM, RAM, CPU and GPU of each process and assigns it to a program (a

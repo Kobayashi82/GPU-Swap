@@ -35,6 +35,9 @@ class Ajustes:
         "comfyui": Recurso("comfyui", 10900, compartido=True),  # FLUX.2 Klein 9B
         "letras": Recurso("letras", 6600),  # Radio Slop: separador + Whisper + MMS_FA (pico 6,5 GB)
     })
+    # Lo que ocupan otros programas por encima de lo normal (total - presupuesto) se resta del sitio para lo de fondo,
+    # pero solo si pasa de esto: un navegador con vídeo no debe dejar sin turno a lo que llena la gráfica él solo.
+    ajena_margen_mib: int = 1024
     ttl_s: float = 30.0  # un turno activo que no se renueva en este tiempo caduca
     ttl_espera_s: float = 30.0  # un turno en cola que nadie espera en este tiempo se quita
     gracia_s: float = 3.0  # lo que tiene un turno cortado para soltar antes de quitárselo
@@ -51,10 +54,13 @@ class Ajustes:
         "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe",
         "vlc.exe", "mpc-hc64.exe", "mpc-be64.exe", "potplayermini64.exe", "mpv.exe", "aimp.exe", "music hero.exe",
         "explorer.exe", "code.exe", "kdesktop.exe", "applicationframehost.exe", "powerpnt.exe", "teams.exe",
+        "snippingtool.exe",
     ])
     juegos_siempre: list[str] = field(default_factory=list)  # cuentan como juego aunque vayan en ventana
+    # Un juego bloquea hasta que se cierra; estos, que suelen quedarse abiertos, solo mientras están delante.
+    juegos_solo_delante: list[str] = field(default_factory=lambda: ["telegram.exe", "k-fitness.exe"])
     juego_entrar_s: float = 3.0  # segundos seguidos con el juego delante para bloquear
-    juego_salir_s: float = 20.0  # segundos sin juego para volver a dar turnos
+    juego_salir_s: float = 20.0  # segundos tras cerrarse el juego para volver a dar turnos
     # Aviso en pantalla (aviso.py) para los clientes que lo piden: solo con alguien delante y si ese programa lleva
     # un rato sin usar la GPU.
     aviso_s: int = 10
@@ -66,6 +72,7 @@ class Ajustes:
 # Lo que se puede cambiar desde la página (y se guarda en data/ajustes.json); el resto, solo a mano en el archivo.
 EDITABLES = {
     "idioma": str, "presupuesto_mib": int, "juegos_auto": bool, "juegos_excluir": list, "juegos_siempre": list,
+    "juegos_solo_delante": list,
     "juego_entrar_s": float, "juego_salir_s": float, "aviso_s": int, "aviso_presencia_s": float,
     "aviso_tras_min": float, "aviso_posponer_min": float, "sin_uso_s": float,
 }

@@ -228,3 +228,36 @@ async def test_renovar_escuchando_se_entera_del_corte(arb):
     arb.crear("echo", ["bonsai"], "inmediata")
     t = await asyncio.wait_for(escucha, 1)
     assert t.estado == "cancelando"
+
+
+async def test_vram_ocupada_por_otros(arb):
+    """Lo de fondo espera si otros programas ocupan su sitio; lo inmediato entra, y al liberarse entra todo."""
+    arb.medido = {"acemusic": 8044, "comfyui": 11405, "qwen4": 8694}.get
+    arb.poner_ajena(6000, 12282, ["Blender"])
+    radio = arb.crear("radio-slop", ["acemusic"], "fondo")
+    assert radio.estado == "esperando"
+    assert arb.describir(radio)["espera_vram"] == {"mib": 6000, "programas": ["Blender"]}
+    echo = arb.crear("echo", ["qwen4"], "inmediata")
+    assert echo.estado == "activo"
+    assert arb.crear("anyone", ["qwen4"], "fondo").estado == "activo"  # ya está en marcha: no añade nada
+    await arb.soltar(echo)
+    for t in list(arb.turnos.values()):
+        if t.cliente == "anyone":
+            await arb.soltar(t)
+    assert radio.estado == "esperando"
+    espera = asyncio.create_task(arb.esperar(radio, 2))
+    await asyncio.sleep(0)
+    arb.poner_ajena(1900, 12282, [])
+    assert (await espera).estado == "activo"
+    await arb.soltar(radio)
+    assert arb.crear("anyone", ["comfyui"], "fondo").estado == "activo"  # llena la gráfica, con lo normal de Windows
+
+
+def test_vram_ajena():
+    from gpuswap.medidor import vram_ajena
+    g = [{"id": "windows", "tipo": "windows", "nombre": "Windows", "vram": 1500},
+         {"id": "app:blender", "tipo": "app", "nombre": "Blender", "vram": 5000},
+         {"id": "modelo:x", "tipo": "modelo", "nombre": "x", "vram": 3000},
+         {"id": "prog:radio slop", "tipo": "programa", "nombre": "Radio Slop", "vram": 2000}]
+    assert vram_ajena(11000, g, {"prog:radio slop"}) == {"mib": 6000, "programas": ["Blender"]}
+    assert vram_ajena(None, g, set()) == {"mib": 0, "programas": []}

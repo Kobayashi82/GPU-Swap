@@ -26,6 +26,7 @@ import json
 import logging
 import subprocess
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -77,6 +78,8 @@ class Gestor:
         self._tarea: asyncio.Task | None = None
         self._sesion: aiohttp.ClientSession | None = None
         self._ultimo_sondeo = 0.0
+        self._ajenas: deque[dict] = deque(maxlen=3)
+        self._muestra_t = 0.0
         self._bloqueado_antes = False
         arbitro.al_cambiar = self.despertar
 
@@ -125,6 +128,13 @@ class Gestor:
         m = self.medidor.ultimo if self.medidor else None
         if m and m["gpu"].get("usada") is not None:
             self.vram_mib, self.vram_total_mib = m["gpu"]["usada"], m["gpu"]["total"]
+        if m and m["t"] != self._muestra_t:
+            # El menor de las últimas muestras: al cargar o soltar un modelo, las dos medidas no van a la par un momento.
+            self._muestra_t = m["t"]
+            self._ajenas.append(m["ajena"])
+            menor = min(self._ajenas, key=lambda a: a["mib"])
+            if len(self._ajenas) == self._ajenas.maxlen:
+                self.arb.poner_ajena(menor["mib"], m["gpu"].get("total"), m["ajena"]["programas"])
 
     async def _get(self, url: str):
         async with self._sesion.get(url) as r:

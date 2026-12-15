@@ -27,7 +27,7 @@ el agente de tráfico que lo evita: hace con toda la GPU lo que Llama-Swap hace 
 - **Sin uso.** Un modelo que nadie usa ni espera desde hace unos minutos se descarga solo; si el programa avisa de que
   ha acabado por un rato, al momento.
 - **Caducidad.** Si un programa se cuelga con el turno, se lo quita.
-- **Juegos y pausa.** Con un juego a pantalla completa, o con el interruptor de pausa, descarga todo y no da turnos.
+- **Juegos y pausa.** Mientras haya un juego a pantalla completa abierto, o con el interruptor de pausa, descarga todo y no da turnos.
 - **Aviso.** Para quien lo pida, una ventanita con cuenta atrás antes de usar la GPU, con Cancelar y Posponer.
 - **Medición real.** Mide cada 2 s la VRAM, la RAM, la CPU y la GPU de cada proceso y lo reparte por programa (un modelo
   por su puerto, un programa por su carpeta y sus hijos), sin tamaños escritos a mano. El reparto usa el pico medido de

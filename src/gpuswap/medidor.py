@@ -36,6 +36,7 @@ log = logging.getLogger("gpuswap.medidor")
 MIB = 2**20
 PERIODO_S = 2.0
 HISTORIA_S = 3600  # lo que guarda la gráfica de la página
+CLIENTES = ("echo", "radio-slop", "anyone")
 PICOS = 5  # cargas que se recuerdan por recurso
 MIN_CARGA_MIB = 256  # menos que esto no es un modelo cargado (contexto de CUDA, restos)
 INTERPRETES = {"python.exe", "pythonw.exe", "node.exe", "electron.exe", "java.exe", "javaw.exe", "bun.exe",
@@ -186,6 +187,18 @@ def repartir(procs: dict[int, Proc], raices: list[tuple[int, dict]], info) -> di
         dueño[p.pid] = d["id"]
         grupo(d).procesos.append(p)
     return grupos
+
+
+def vram_ajena(usada: int | None, grupos: list[dict], clientes) -> dict:
+    """Lo que ocupan los programas que no pasan por GPU Swap (juegos, Blender, una IA a mano…), Windows incluido:
+    lo que la gráfica dice que hay usado menos los modelos que GPU Swap puede descargar y lo de sus clientes.
+    clientes: ids de grupo de los programas cliente. Los nombres, de mayor a menor y solo los que pesan."""
+    if usada is None:
+        return {"mib": 0, "programas": []}
+    propios = [g for g in grupos if g["tipo"] == "modelo" or g["id"] in clientes]
+    otros = sorted((g for g in grupos if g not in propios and g["tipo"] != "windows" and g["vram"] >= 512),
+                   key=lambda g: -g["vram"])
+    return {"mib": max(0, usada - sum(g["vram"] for g in propios)), "programas": [g["nombre"] for g in otros[:3]]}
 
 
 # ---------- tamaños aprendidos ----------
@@ -428,12 +441,15 @@ class Medidor:
             if puerto in escuchan:
                 raices.append((escuchan[puerto], d))
         clientes: dict[str, int] = {}
+        # También por el nombre: recién arrancado, GPU Swap aún no sabe el PID de sus clientes.
+        de_clientes = {"prog:" + c.replace("-", " ") for c in CLIENTES}
         for cliente, (pid, creado) in ctx.get("clientes", {}).items():
             p = procs.get(pid)
             if p is not None and abs(p.creado - creado) < 1:
                 clientes[cliente] = pid
                 i = self.info(p)
                 proy = proyecto_de(i.exe, i.cwd) or cliente
+                de_clientes.add("prog:" + proy.lower())
                 raices.append((pid, {"id": "prog:" + proy.lower(), "nombre": proy, "tipo": "programa"}))
         grupos = repartir(procs, raices, lambda pid: self.info(procs[pid]))
 
@@ -486,6 +502,7 @@ class Medidor:
                     "swap_total": sw.total // MIB, "cpu": round(psutil.cpu_percent(), 1)},
             "grupos": salida,
             "medidas": medidas,
+            "ajena": vram_ajena(nv.get("usada"), salida, de_clientes),
         }
 
     def _proc(self, p: Proc) -> dict:
