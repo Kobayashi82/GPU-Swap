@@ -9,6 +9,8 @@ Si estás jugando, no pasa nadie.
 
 **Español** · [English](README.en.md)
 
+![La página de GPU Swap: VRAM y RAM por programa](docs/images/gpu-swap.png)
+
 </div>
 
 Cuando varios programas de IA comparten una sola tarjeta gráfica (un asistente de voz, una radio generada por IA, un

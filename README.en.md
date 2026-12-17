@@ -9,6 +9,8 @@ If you're gaming, nobody goes.
 
 [Español](README.md) · **English**
 
+![The GPU Swap page: VRAM and RAM per program](docs/images/gpu-swap.png)
+
 </div>
 
 When several AI programs share a single graphics card (a voice assistant, an AI-generated radio, a narrative game,
