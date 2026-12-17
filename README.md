@@ -7,8 +7,6 @@
 Los programas piden la vez, GPU Swap decide quién pasa y carga o descarga los modelos de la VRAM.<br>
 Si estás jugando, no pasa nadie.
 
-En desarrollo
-
 **Español** · [English](README.en.md)
 
 </div>
@@ -61,5 +59,5 @@ Si GPU Swap no está en marcha, los programas siguen funcionando como si tuviera
 
 ## Estado
 
-Funciona con Echo y Radio Slop; Anyone lo usará en cuanto tenga su parte de GPU. El diseño completo está en
+Terminado y en uso con Echo, Radio Slop y K-Fitness; Anyone, ahora aparcado, también pide turno. El diseño completo está en
 [GPU Swap.md](GPU%20Swap.md).

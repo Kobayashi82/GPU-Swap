@@ -7,8 +7,6 @@
 Programs ask for a turn, GPU Swap decides who goes and loads or unloads models from VRAM.<br>
 If you're gaming, nobody goes.
 
-In development
-
 [Español](README.md) · **English**
 
 </div>
@@ -61,5 +59,5 @@ If GPU Swap isn't running, programs keep working as if they had the turn.
 
 ## Status
 
-Works with Echo and Radio Slop; Anyone will use it once it has its GPU part. The full design (in Spanish) is in
+Finished and in use with Echo, Radio Slop and K-Fitness; Anyone, now on hold, also asks for turns. The full design (in Spanish) is in
 [GPU Swap.md](GPU%20Swap.md).

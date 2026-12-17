@@ -12,7 +12,7 @@ GPU Swap es un **agente de tráfico**: los programas le piden turno, él decide 
 falta de la VRAM y corta lo que pueda esperar cuando llega algo urgente. Es lo que Llama-Swap hace para los LLM, pero
 para todo lo que usan estos programas.
 
-**Clientes: solo Echo, Radio Slop y Anyone.** Los juegos se detectan solos; para ComfyUI, ACE-Step a mano o
+**Clientes: Echo, Radio Slop, K-Fitness y Anyone (aparcado).** Los juegos se detectan solos; para ComfyUI, ACE-Step a mano o
 cualquier otra cosa hay un **interruptor de pausa** manual.
 
 ## Prioridades
