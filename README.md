@@ -2,6 +2,8 @@
 
 # 🚦 GPU Swap
 
+> **Archivado (diciembre de 2026).** Ahora es parte de [K-Lab](https://gitea.kobayashi82.net/Kobayashi82/K-Lab), reescrito en Rust y con la misma API.
+
 **Turnos de GPU para los programas de IA de tu PC.**
 
 Los programas piden la vez, GPU Swap decide quién pasa y carga o descarga los modelos de la VRAM.<br>
